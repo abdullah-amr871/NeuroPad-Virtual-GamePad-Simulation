@@ -67,12 +67,34 @@ jobs:
           dir="$RUNNER_TEMP/signing"
           mkdir -p "$dir"
           echo "$KEYSTORE_BASE64" | base64 -d > "$dir/release.jks"
-          {
-            echo "storeFile=$dir/release.jks"
-            echo "storePassword=$STORE_PASSWORD"
-            echo "keyAlias=$KEY_ALIAS"
-            echo "keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
-          } > "$dir/keystore.properties"
+          # Written with Java properties escaping: a raw backslash or non-ASCII character in a
+          # password would otherwise be changed when Gradle reads the file.
+          STORE_FILE="$dir/release.jks" python3 - "$dir/keystore.properties" <<'PY'
+          import os, sys
+
+          def esc(value):
+              out = []
+              for i, c in enumerate(value):
+                  if c == "\\":
+                      out.append("\\\\")
+                  elif c == " " and i == 0:
+                      out.append("\\ ")
+                  elif ord(c) < 0x20 or ord(c) > 0x7E:
+                      out.append("\\u%04x" % ord(c) if ord(c) <= 0xFFFF else c)
+                  else:
+                      out.append(c)
+              return "".join(out)
+
+          values = {
+              "storeFile": os.environ["STORE_FILE"],
+              "storePassword": os.environ["STORE_PASSWORD"],
+              "keyAlias": os.environ["KEY_ALIAS"],
+              "keyPassword": os.environ.get("KEY_PASSWORD") or os.environ["STORE_PASSWORD"],
+          }
+          with open(sys.argv[1], "w", encoding="ascii") as f:
+              for key, value in values.items():
+                  f.write(f"{key}={esc(value)}\n")
+          PY
           echo "NEUROPAD_KEYSTORE_PROPERTIES=$dir/keystore.properties" >> "$GITHUB_ENV"
 
       - name: Test and build
