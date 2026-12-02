@@ -114,6 +114,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 } else if (!connected && BridgeState.adb.value is AdbStatus.Connected) {
                     BridgeState.adb.value = AdbStatus.Disconnected
                 }
+                // Back from Developer options after pairing: connect without waiting for mDNS,
+                // which can take a while to announce the port again (or never, on some phones).
+                val idle = BridgeState.adb.value.let { it is AdbStatus.Disconnected || it is AdbStatus.Failed }
+                if (!connected && idle && accessMode == AccessMode.WIRELESS_DEBUGGING &&
+                    settings.paired && settings.wirelessPort > 0
+                ) {
+                    withContext(Dispatchers.Main) { connectAdb(settings.wirelessPort, quiet = true) }
+                }
             }
             refreshChecksBlocking()
         }
