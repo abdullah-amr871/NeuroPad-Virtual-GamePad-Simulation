@@ -323,6 +323,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (thenStart) GamepadBridgeService.start(context)
             } else {
                 BridgeState.adb.value = AdbStatus.Failed(error)
+                // mDNS may have reported the current port while this attempt (on an older one)
+                // was running; the discovery callback skips connecting while one is in progress.
+                val fresh = settings.wirelessPort
+                if (accessMode == AccessMode.WIRELESS_DEBUGGING && fresh > 0 && fresh != target) {
+                    connectAdb(fresh, quiet, thenStart)
+                    return@launch
+                }
                 if (!quiet) say("Could not connect: $error")
             }
         }
