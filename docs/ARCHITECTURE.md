@@ -87,8 +87,10 @@ Controllers that Android drives itself (Bluetooth, or USB pads in DirectInput / 
 mode) cannot be claimed through the USB host API. The shell user may read `/dev/input`, so
 the driver does it:
 
-1. `evdev_scan` lists the physical controllers (gamepad buttons plus a stick axis, nothing
-   under `/sys/devices/virtual`, which excludes NeuroPad's own uhid controller).
+1. `evdev_scan` lists the physical controllers: gamepad buttons plus a stick axis, no uinput
+   devices, and not NeuroPad's own controller, which carries the phys string
+   `neuropad-virtual`. Bluetooth controllers are uhid devices on Android
+   (`/sys/devices/virtual/misc/uhid/...`), so uhid devices in general are kept.
 2. `evdev_open` opens one and takes it with `EVIOCGRAB`, so Android and games no longer see
    it. It answers with the axis ranges, then sends one `evdev` batch of
    `[type, code, value, ...]` per `SYN_REPORT`, and `evdev_lost` when it disconnects.
