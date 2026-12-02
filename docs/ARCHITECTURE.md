@@ -75,9 +75,30 @@ a 1.0 driver, which prints no greeting, is still accepted.
 4. The report is written to the driver as one `report` line; the driver forwards it to the
    kernel as `UHID_INPUT`.
 
-The driver patches the Microsoft descriptors on the fly so that Android maps the right
-stick to Z/Rz and the triggers to Brake/Gas, and it clears the digital LT/RT bits because
-the analog axes already carry them.
+For the Bluetooth Xbox profiles the driver patches the descriptor on the fly so that
+Android maps the right stick to Z/Rz and the triggers to Brake/Gas, as their key layouts
+expect. The Xbox 360 profile is left as it is, because Android's layout for `045E:028E`
+reads Rx/Ry as the right stick and Z/Rz as the triggers. For all Microsoft profiles it
+clears the digital LT/RT bits, because the analog axes already carry them.
+
+### Bluetooth and HID controllers
+
+Controllers that Android drives itself (Bluetooth, or USB pads in DirectInput / Android
+mode) cannot be claimed through the USB host API. The shell user may read `/dev/input`, so
+the driver does it:
+
+1. `evdev_scan` lists the physical controllers (gamepad buttons plus a stick axis, nothing
+   under `/sys/devices/virtual`, which excludes NeuroPad's own uhid controller).
+2. `evdev_open` opens one and takes it with `EVIOCGRAB`, so Android and games no longer see
+   it. It answers with the axis ranges, then sends one `evdev` batch of
+   `[type, code, value, ...]` per `SYN_REPORT`, and `evdev_lost` when it disconnects.
+3. `EvdevMapper` turns the batches into a `PadState`. The right stick is `ABS_RX/RY` when the
+   controller has them (xpad, Sony, Nintendo drivers) and `ABS_Z/RZ` otherwise (hid-generic
+   "Android mode" pads); the triggers are the remaining pair.
+4. Rumble goes back as `evdev_rumble`, a Linux `FF_RUMBLE` effect, when the device has `EV_FF`.
+
+For USB pads the app reads itself, `evdev_hide` grabs any input device Android created for
+the same VID:PID (a second HID interface), which would otherwise double every press.
 
 ## Rumble path
 

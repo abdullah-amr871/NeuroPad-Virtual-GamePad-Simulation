@@ -6,6 +6,7 @@ import android.util.Log
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.core.ButtonLayout
 import io.github.abdullahamr871.neuropad.core.EmulationProfile
+import io.github.abdullahamr871.neuropad.core.EvdevMapper
 import io.github.abdullahamr871.neuropad.core.HapticSplitter
 import io.github.abdullahamr871.neuropad.core.HidProtocol
 import io.github.abdullahamr871.neuropad.core.PadState
@@ -14,6 +15,7 @@ import io.github.abdullahamr871.neuropad.core.RumbleParser
 import io.github.abdullahamr871.neuropad.core.XInputParser
 import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
 import io.github.abdullahamr871.neuropad.haptics.PhoneVibrationMirror
+import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -30,6 +32,11 @@ import kotlin.concurrent.thread
  *
  *     USB gamepad --XInput--> [this class] --JSON--> uinput_proto --/dev/uhid--> Android
  *     USB gamepad <--rumble-- [this class] <--JSON-- uinput_proto <--output reports-- games
+ *
+ * A Bluetooth (or USB HID) controller, which Android drives itself, is read by the driver
+ * from /dev/input instead and its events come back over the same pipe:
+ *
+ *     controller --/dev/input--> uinput_proto --JSON--> [this class] --JSON--> uinput_proto
  *
  * @param onLost called once if the session dies on its own (driver pipe closed).
  */
@@ -80,6 +87,18 @@ class BridgeSession(
     @Volatile private var greeted = false
     @Volatile private var exitedEarly = false
     private val strayOutput = StringBuilder()
+
+    // Controllers read through /dev/input (Bluetooth, USB HID).
+    private enum class Source { NONE, USB, INPUT }
+    @Volatile private var source = Source.NONE
+    private class Candidate(val path: String, val name: String, val vendorId: Int, val productId: Int, val bus: Int)
+    private val candidates = mutableListOf<Candidate>()
+    @Volatile private var scanLatch = CountDownLatch(1)
+    @Volatile private var openLatch = CountDownLatch(1)
+    @Volatile private var mapper: EvdevMapper? = null
+    @Volatile private var inputHasRumble = false
+    @Volatile private var inputOpenError: String? = null
+    private var reportedNoInputRumble = false
 
     // Statistics, published to the UI at most ten times a second.
     private var usbPackets = 0L
@@ -146,10 +165,94 @@ class BridgeSession(
             onCaller = ::onVibrationCaller,
         ) { l, r -> applyRumble(l, r, RumbleSource.PHONE_VIBRATION) }.also { it.start() }
 
-        usb.register()
-        usb.scanAndConnect()
+        // The raw USB path only understands XInput. A USB pad in HID mode that merely has a
+        // gamepad-like name goes through /dev/input like a Bluetooth pad, when Android sees it.
+        val usbPad = UsbGamepadManager.findCompatible(context)
+        if (usbPad != null && (UsbGamepadManager.hasXInputInterface(usbPad) || InputGamepads.first(context) == null)) {
+            source = Source.USB
+            usb.register()
+            usb.scanAndConnect()
+        } else {
+            step("Opening the gamepad")
+            openInputController()
+        }
         BridgeState.status.value = BridgeStatus.Running(profile.deviceName)
         BridgeState.log("Bridge", "Virtual ${profile.label} is live")
+    }
+
+    /**
+     * Asks the driver for the controllers Android sees and reads one of them exclusively.
+     * Exclusive access (EVIOCGRAB) also takes the pad away from Android, so games only see
+     * the virtual controller and no press arrives twice.
+     */
+    private fun openInputController() {
+        synchronized(candidates) { candidates.clear() }
+        scanLatch = CountDownLatch(1)
+        write(HidProtocol.EVDEV_SCAN)
+        scanLatch.await(3000, TimeUnit.MILLISECONDS)
+        val found = synchronized(candidates) { candidates.toList() }
+        if (found.isEmpty()) {
+            throw IllegalStateException(
+                if (greeted) "No gamepad found. Connect it with a USB cable or over Bluetooth, then start again."
+                else "The driver on this phone is too old for Bluetooth controllers. Reinstall the app, then start again.",
+            )
+        }
+        // Prefer the controller Android lists first (the one shown on the Home screen).
+        val wanted = InputGamepads.first(context)
+        val pick = found.firstOrNull { wanted != null && it.name == wanted.name && it.vendorId == wanted.vendorId } ?: found.first()
+        BridgeState.log("Bridge", "Found ${found.size} controller(s), using ${pick.name} (${busName(pick.bus)})")
+
+        inputOpenError = null
+        openLatch = CountDownLatch(1)
+        write(HidProtocol.evdevOpen(pick.path))
+        openLatch.await(3000, TimeUnit.MILLISECONDS)
+        inputOpenError?.let { throw IllegalStateException("Could not read ${pick.name}: $it") }
+        if (mapper == null) throw IllegalStateException("The driver did not open ${pick.name}.")
+        source = Source.INPUT
+        BridgeState.usbDeviceName.value = pick.name
+    }
+
+    private fun busName(bus: Int) = when (bus) {
+        BUS_BLUETOOTH -> "Bluetooth"
+        BUS_USB -> "USB"
+        else -> "bus $bus"
+    }
+
+    private fun onInputOpened(obj: JSONObject) {
+        val abs = obj.optJSONArray("abs")
+        val absInfo = IntArray(abs?.length() ?: 0) { abs!!.optInt(it) }
+        mapper = EvdevMapper(absInfo, obj.optInt("vid"))
+        inputHasRumble = obj.optInt("ff") == 1
+        val name = obj.optString("name")
+        if (obj.optInt("grabbed") != 1) {
+            BridgeState.log("Bridge", "Android did not give up $name, so games may see it next to the virtual controller")
+        }
+        BridgeState.log("Bridge", "Reading $name" + if (inputHasRumble) "" else " (it offers no rumble to Android)")
+        openLatch.countDown()
+    }
+
+    private fun onInputEvents(obj: JSONObject) {
+        val m = mapper ?: return
+        val e = obj.optJSONArray("e") ?: return
+        val t0 = System.nanoTime()
+        val events = IntArray(e.length()) { e.optInt(it) }
+        usbPackets++
+        onState(m.apply(events), t0) {
+            buildString(48) {
+                var i = 0
+                while (i + 2 < events.size && length < 40) {
+                    append(if (events[i] == EvdevMapper.EV_KEY) "K" else "A")
+                    append(Integer.toHexString(events[i + 1])).append('=').append(events[i + 2]).append(' ')
+                    i += 3
+                }
+            }.trim()
+        }
+    }
+
+    private fun onInputLost() {
+        mapper = null
+        BridgeState.log("Bridge", "The gamepad disconnected")
+        onDisconnected()
     }
 
     private fun step(text: String) {
@@ -255,6 +358,29 @@ class BridgeSession(
                 ready.countDown()
             }
             "registered" -> registeredLatch.countDown()
+            "evdev_device" -> synchronized(candidates) {
+                candidates += Candidate(
+                    obj.optString("path"), obj.optString("name"),
+                    obj.optInt("vid"), obj.optInt("pid"), obj.optInt("bus"),
+                )
+            }
+            "evdev_scan_done" -> scanLatch.countDown()
+            "evdev_opened" -> onInputOpened(obj)
+            "evdev" -> onInputEvents(obj)
+            "evdev_lost" -> onInputLost()
+            "evdev_hidden" -> if (obj.optInt("count") > 0) {
+                BridgeState.log("Bridge", "Hid ${obj.optInt("count")} duplicate input device(s) of the gamepad from Android")
+            }
+            "evdev_error" -> {
+                val message = obj.optString("message")
+                BridgeState.log("Driver", message)
+                if (openLatch.count > 0 && mapper == null) {
+                    inputOpenError = message
+                    openLatch.countDown()
+                }
+                scanLatch.countDown()
+            }
+            "evdev_rumble_failed" -> BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
             "error" -> {
                 daemonError = friendlyDaemonError(obj.optString("message"))
                 BridgeState.log("Driver", obj.optString("message"))
@@ -382,8 +508,21 @@ class BridgeSession(
 
     @Volatile private var lastRumbleWriteOk = true
 
+    /** Drives the physical motors through whichever path the pad is connected by. */
+    private fun writePadRumble(left: Int, right: Int): Boolean {
+        if (source != Source.INPUT) return usb.writeRumble(left, right)
+        if (!inputHasRumble) {
+            if ((left > 0 || right > 0) && !reportedNoInputRumble) {
+                reportedNoInputRumble = true
+                BridgeState.log("Rumble", "This controller offers no rumble to Android over this connection")
+            }
+            return false
+        }
+        return write(HidProtocol.evdevRumble(left, right))
+    }
+
     private fun applyRumble(left: Int, right: Int, source: RumbleSource) {
-        lastRumbleWriteOk = usb.writeRumble(left, right)
+        lastRumbleWriteOk = writePadRumble(left, right)
         // Vibration that came from the phone in the first place is not played back on it.
         if (phoneRumbleOn && source != RumbleSource.PHONE_VIBRATION) phoneRumble.set(left, right)
         BridgeState.rumble.value = RumbleState(left, right, if (left > 0 || right > 0) source else RumbleSource.NONE)
@@ -393,7 +532,7 @@ class BridgeSession(
             val timeout = rumbleTimeoutMs
             if ((left > 0 || right > 0) && timeout > 0 && !scheduler.isShutdown) {
                 watchdog = scheduler.schedule({
-                    usb.writeRumble(0, 0)
+                    writePadRumble(0, 0)
                     phoneRumble.off()
                     BridgeState.rumble.value = RumbleState()
                 }, timeout.toLong(), TimeUnit.MILLISECONDS)
@@ -409,7 +548,7 @@ class BridgeSession(
             if (!scheduler.isShutdown) {
                 watchdog?.cancel(false)
                 watchdog = scheduler.schedule({
-                    usb.writeRumble(0, 0)
+                    writePadRumble(0, 0)
                     phoneRumble.off()
                     BridgeState.rumble.value = RumbleState()
                 }, durationMs, TimeUnit.MILLISECONDS)
@@ -450,7 +589,11 @@ class BridgeSession(
     // ---- USB side ------------------------------------------------------------------------
 
     override fun onConnected(device: UsbDevice, name: String) {
+        source = Source.USB
         BridgeState.usbDeviceName.value = name
+        // Some pads also show up as a HID gamepad that Android reads by itself (a second
+        // interface the app does not claim). Every press would then arrive twice.
+        write(HidProtocol.evdevHide(device.vendorId, device.productId))
     }
 
     override fun onDisconnected() {
@@ -473,7 +616,15 @@ class BridgeSession(
     override fun onPacket(data: ByteArray, length: Int) {
         val t0 = System.nanoTime()
         usbPackets++
-        val state = XInputParser.parse(data, length)
+        onState(XInputParser.parse(data, length), t0) {
+            buildString(48) {
+                for (i in 0 until minOf(length, 16)) append("%02X ".format(data[i].toInt() and 0xFF))
+            }.trim()
+        }
+    }
+
+    /** Sends one physical state to the virtual controller; [raw] describes the input for diagnostics. */
+    private fun onState(state: PadState?, t0: Long, raw: () -> String) {
         if (state != null && registered) {
             val b = builder
             val mapped = b.mapButtons(state.buttons)
@@ -485,9 +636,7 @@ class BridgeSession(
         }
         if (t0 - lastPublishNanos > 100_000_000L) {
             lastPublishNanos = t0
-            lastRaw = buildString(48) {
-                for (i in 0 until minOf(length, 16)) append("%02X ".format(data[i].toInt() and 0xFF))
-            }.trim()
+            lastRaw = raw()
             publishCounters()
         }
     }
@@ -536,7 +685,7 @@ class BridgeSession(
         }
         mirror?.stop()
         mirror = null
-        usb.writeRumble(0, 0)
+        writePadRumble(0, 0)
         phoneRumble.off()
         usb.disconnect()
         usb.unregister()
@@ -554,6 +703,8 @@ class BridgeSession(
         /** Sent for wire compatibility; the daemon deliberately does not hand it to the kernel. */
         const val VIRTUAL_UNIQ = "aa:bb:cc:dd:ee:ff"
         const val UHID_OUTPUT_REPORT = 1
+        const val BUS_USB = 0x03
+        const val BUS_BLUETOOTH = 0x05
         const val TAG = "NeuroPad/Rumble"
 
         /** How long after a system vibration request controller rumble is treated as its echo. */

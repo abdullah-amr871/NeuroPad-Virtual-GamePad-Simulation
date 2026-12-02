@@ -56,6 +56,27 @@ object HidProtocol {
     fun setReportReply(requestId: Int): String =
         "{\"command\":\"set_report_reply\",\"id\":$requestId,\"err\":0}\n"
 
+    // ---- Physical controllers that Android drives itself (Bluetooth, USB HID) -----------
+
+    const val EVDEV_SCAN = "{\"command\":\"evdev_scan\"}\n"
+    const val EVDEV_CLOSE = "{\"command\":\"evdev_close\"}\n"
+
+    /** Only /dev/input/eventN paths are accepted, so nothing needs escaping. */
+    fun evdevOpen(path: String): String {
+        require(EVDEV_PATH.matches(path)) { "not an input event path: $path" }
+        return "{\"command\":\"evdev_open\",\"path\":\"$path\"}\n"
+    }
+
+    /** Motor levels 0..255, sent as Linux FF_RUMBLE magnitudes. */
+    fun evdevRumble(left: Int, right: Int): String =
+        "{\"command\":\"evdev_rumble\",\"strong\":${EvdevMapper.magnitude(left)},\"weak\":${EvdevMapper.magnitude(right)}}\n"
+
+    /** Hides Android's own input devices for a pad the app reads over USB itself. */
+    fun evdevHide(vendorId: Int, productId: Int): String =
+        "{\"command\":\"evdev_hide\",\"vid\":$vendorId,\"pid\":$productId}\n"
+
+    private val EVDEV_PATH = Regex("/dev/input/event[0-9]{1,4}")
+
     private fun StringBuilder.appendArray(values: IntArray) {
         append('[')
         for (i in values.indices) {

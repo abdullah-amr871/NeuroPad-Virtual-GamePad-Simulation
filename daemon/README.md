@@ -1,7 +1,8 @@
 # uinput_proto
 
 The native half of NeuroPad: a static ARM program (64-bit and 32-bit builds) that creates the virtual controller
-through `/dev/uhid` and relays HID reports between the kernel and the app.
+through `/dev/uhid` and relays HID reports between the kernel and the app. It also reads
+Bluetooth and HID controllers from `/dev/input` (exclusively, with `EVIOCGRAB`) for the app.
 
 It reads commands as JSON lines on stdin and prints events as JSON lines on stdout; the
 protocol is described in the header of [`uinput_proto.c`](uinput_proto.c) and in

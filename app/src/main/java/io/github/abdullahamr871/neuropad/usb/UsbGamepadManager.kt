@@ -402,6 +402,13 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
             return NAME_HINTS.any { it in product } || "xbox" in maker
         }
 
+        /** True when the device has the XInput interface that [XInputParser] understands. */
+        fun hasXInputInterface(dev: UsbDevice): Boolean = (0 until dev.interfaceCount).any { i ->
+            val intf = dev.getInterface(i)
+            intf.interfaceClass == 0xFF && intf.interfaceSubclass == XINPUT_SUBCLASS &&
+                (intf.interfaceProtocol == 1 || intf.interfaceProtocol == 129)
+        }
+
         fun findCompatible(context: Context): UsbDevice? {
             val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
             return manager.deviceList.values.firstOrNull(::isCompatible)

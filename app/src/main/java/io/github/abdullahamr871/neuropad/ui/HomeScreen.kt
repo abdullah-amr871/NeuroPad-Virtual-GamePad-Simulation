@@ -115,7 +115,7 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("NeuroPad", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Rumble for USB gamepads", color = Np.TextDim, fontSize = 13.sp)
+                Text("Rumble for USB and Bluetooth gamepads", color = Np.TextDim, fontSize = 13.sp)
             }
         }
 
@@ -153,11 +153,11 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
             }
             val pad = connectedPad ?: vm.detectedPad
             StatusRow(
-                "USB gamepad",
+                "Gamepad",
                 when {
                     connectedPad != null -> "$connectedPad, bridged"
                     pad != null -> "$pad, detected"
-                    else -> "Plug your gamepad into the phone"
+                    else -> "Plug your gamepad in or pair it over Bluetooth"
                 },
                 when {
                     connectedPad != null -> Tone.GOOD

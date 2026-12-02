@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
@@ -199,9 +200,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Bluetooth controllers do not send USB broadcasts; Android's input list tells us instead. */
+    private val inputListener = object : InputManager.InputDeviceListener {
+        override fun onInputDeviceAdded(deviceId: Int) = vm.onGamepadAttached()
+        override fun onInputDeviceRemoved(deviceId: Int) = vm.refreshUsb()
+        override fun onInputDeviceChanged(deviceId: Int) = vm.refreshUsb()
+    }
+
     override fun onResume() {
         super.onResume()
         vm.onResume()
+        (getSystemService(Context.INPUT_SERVICE) as? InputManager)?.registerInputDeviceListener(inputListener, null)
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
@@ -214,6 +223,7 @@ class MainActivity : ComponentActivity() {
             unregisterReceiver(usbReceiver)
         } catch (_: Exception) {
         }
+        (getSystemService(Context.INPUT_SERVICE) as? InputManager)?.unregisterInputDeviceListener(inputListener)
         vm.onPause()
         super.onPause()
     }
