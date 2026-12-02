@@ -296,6 +296,13 @@ zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -static -O2 -s -o app/src/ma
 | `scripts/` | Release packaging and resource generation |
 | `docs/` | Architecture notes and screenshots |
 
+### Releases
+
+`.github/workflows/release.yml` builds, signs and uploads a release from its tag. It runs when
+a release is published, or from **Actions > Release > Run workflow**. It needs the signing
+secrets listed at the top of that file, and refuses to upload an APK that is not signed with
+the NeuroPad release key.
+
 ## Contributing
 
 Bug reports, controller test results and pull requests are welcome. Please include the diagnostics report when something does not work.
