@@ -165,9 +165,12 @@ class BridgeSession(
             onCaller = ::onVibrationCaller,
         ) { l, r -> applyRumble(l, r, RumbleSource.PHONE_VIBRATION) }.also { it.start() }
 
-        usb.register()
-        if (UsbGamepadManager.findCompatible(context) != null) {
+        // The raw USB path only understands XInput. A USB pad in HID mode that merely has a
+        // gamepad-like name goes through /dev/input like a Bluetooth pad, when Android sees it.
+        val usbPad = UsbGamepadManager.findCompatible(context)
+        if (usbPad != null && (UsbGamepadManager.hasXInputInterface(usbPad) || InputGamepads.first(context) == null)) {
             source = Source.USB
+            usb.register()
             usb.scanAndConnect()
         } else {
             step("Opening the gamepad")
