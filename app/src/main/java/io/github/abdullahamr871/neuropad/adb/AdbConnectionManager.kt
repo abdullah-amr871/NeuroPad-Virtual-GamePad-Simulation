@@ -81,6 +81,15 @@ class AdbConnectionManager private constructor(context: Context) : AbsAdbConnect
         @Volatile
         private var instance: AdbConnectionManager? = null
 
+        /**
+         * A second, independent client with the same key, for talking to *another* device
+         * (a TV) without dropping this phone's own loopback connection.
+         */
+        fun createSeparate(context: Context): AdbConnectionManager {
+            installTlsProvider()
+            return AdbConnectionManager(context.applicationContext)
+        }
+
         fun get(context: Context): AdbConnectionManager =
             instance ?: synchronized(this) {
                 instance ?: run {

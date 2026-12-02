@@ -17,6 +17,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import io.github.abdullahamr871.neuropad.R
 import io.github.abdullahamr871.neuropad.ui.MainActivity
+import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
@@ -88,11 +89,11 @@ class GamepadBridgeService : Service() {
 
     private fun startSession() {
         if (session != null) return
-        if (UsbGamepadManager.findCompatible(this) == null) {
+        if (UsbGamepadManager.findCompatible(this) == null && InputGamepads.first(this) == null) {
             // Also covers starts from the Quick Settings tile and automatic reconnects.
-            BridgeState.log("Bridge", "Not started: no gamepad is plugged in")
+            BridgeState.log("Bridge", "Not started: no gamepad is connected")
             settings.bridgeEnabled = false
-            stopSession(BridgeStatus.Failed("No gamepad is connected. Plug it in, then start the bridge."))
+            stopSession(BridgeStatus.Failed("No gamepad is connected. Plug it in or pair it over Bluetooth, then start the bridge."))
             shutDown()
             return
         }
@@ -120,7 +121,7 @@ class GamepadBridgeService : Service() {
     private fun onGamepadGone() {
         worker.execute {
             if (session == null) return@execute
-            BridgeState.log("Bridge", "Gamepad unplugged, stopping the bridge")
+            BridgeState.log("Bridge", "Gamepad disconnected, stopping the bridge")
             settings.bridgeEnabled = false
             stopSession(BridgeStatus.Stopped)
             shutDown()

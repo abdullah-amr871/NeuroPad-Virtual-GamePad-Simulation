@@ -105,8 +105,8 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit) {
 
         Panel(title = "Controls") {
             SwitchRow(
-                "Start when the gamepad is plugged in",
-                "The bridge always stops by itself when the gamepad is unplugged. With this on it also starts by itself.",
+                "Start when the gamepad connects",
+                "The bridge always stops by itself when the gamepad disconnects. With this on it also starts by itself.",
                 vm.autoStart, vm::updateAutoStart,
             )
             SwitchRow(

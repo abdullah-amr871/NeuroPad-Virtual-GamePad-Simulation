@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.1.0
+
+### Added
+
+- **Bluetooth controllers**
+  ([#17](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues/17)).
+  Controllers that Android already drives itself, over Bluetooth or over USB in DirectInput /
+  Android / Switch mode, can now be bridged. The driver reads them from `/dev/input`, takes
+  them over from Android so games only see the virtual controller, and plays rumble on them
+  when Android's driver for the controller supports it.
+- **Set up a TV from your phone**
+  ([#16](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues/16)).
+  Connection > "Set up a TV from this phone" pairs with the TV's Wireless debugging and opens
+  port 5555 on it, so no computer or Termux is needed and the pairing code no longer has to be
+  typed on the TV.
+- A warning when Wireless debugging cannot stay on because the device is not on Wi-Fi (for
+  example a TV on Ethernet), and hints for TVs on the Connection tab.
+- README: Android TV setup from a phone, and the Termux / computer commands as an alternative.
+
+### Fixed
+
+- **Right stick not working in Xbox 360 mode.** The driver moved the right stick onto the axes
+  that Android's Xbox 360 layout reads as the triggers, so the right stick moved the triggers
+  and the triggers did nothing. The Xbox 360 profile now keeps the standard layout.
+- **Double button presses.** When a gamepad also showed up as a regular Android input device
+  (a second HID interface, or a Bluetooth connection), games saw it next to the virtual
+  controller and every press arrived twice. The driver now hides that device while the bridge
+  runs.
+
 ## 2.0.5
 
 ### Added

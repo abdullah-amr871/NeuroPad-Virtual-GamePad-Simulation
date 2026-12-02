@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.abdullahamr871.neuropad"
         minSdk = 24
         targetSdk = 34
-        versionCode = 20005
-        versionName = "2.0.5"
+        versionCode = 20100
+        versionName = "2.1.0"
         vectorDrawables.useSupportLibrary = true
         // uinput_proto is bundled for 64-bit and 32-bit ARM (assets/uinput_proto and
         // assets/uinput_proto_armv7), so the app runs on ARM phones, TVs and TV boxes.

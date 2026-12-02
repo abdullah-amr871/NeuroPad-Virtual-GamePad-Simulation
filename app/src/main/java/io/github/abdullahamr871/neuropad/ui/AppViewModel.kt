@@ -2,6 +2,9 @@ package io.github.abdullahamr871.neuropad.ui
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -29,6 +32,8 @@ import io.github.abdullahamr871.neuropad.core.LayoutMode
 import io.github.abdullahamr871.neuropad.haptics.Check
 import io.github.abdullahamr871.neuropad.haptics.Diagnostics
 import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
+import io.github.abdullahamr871.neuropad.adb.RemoteAdbSetup
+import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -59,6 +64,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var phoneRumble by mutableStateOf(settings.phoneRumble); private set
     var paired by mutableStateOf(settings.paired); private set
 
+    /** True when this device has a Wi-Fi network; Wireless debugging switches itself off without one. */
+    var onWifi by mutableStateOf(true); private set
+
+    /** Android TV / Google TV: no notifications to type a pairing code into. */
+    val isTv: Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+    /** Progress or result of setting up another device (a TV) from this phone. */
+    var tvSetupMessage by mutableStateOf<String?>(null); private set
+
     /** Name of a compatible pad that is plugged in (whether or not the bridge runs). */
     var detectedPad by mutableStateOf<String?>(null); private set
     /** Text of a blocking progress dialog, or null. */
@@ -83,6 +97,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         refreshUsb()
+        onWifi = hasWifi()
         paired = settings.paired
         val pm = context.getSystemService(PowerManager::class.java)
         batteryExempt = Build.VERSION.SDK_INT < 23 || pm.isIgnoringBatteryOptimizations(context.packageName)
@@ -116,6 +131,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshUsb() {
         detectedPad = BridgeState.usbDeviceName.value
             ?: UsbGamepadManager.findCompatible(context)?.let(UsbGamepadManager::displayName)
+            ?: InputGamepads.first(context)?.name
     }
 
     private fun startDiscovery() {
@@ -146,7 +162,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         refreshUsb()
         if (detectedPad == null) {
-            say("Plug in your gamepad first. The bridge only runs while one is connected.")
+            say("Connect your gamepad first, with a USB cable or over Bluetooth. The bridge only runs while one is connected.")
             return
         }
         val adbConnected = BridgeState.adb.value is AdbStatus.Connected
@@ -195,7 +211,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun testRumble(left: Int, right: Int) {
         if (!GamepadBridgeService.isRunning || BridgeState.usbDeviceName.value == null) {
-            say("Start the bridge with the gamepad plugged in to test rumble.")
+            say("Start the bridge with the gamepad connected to test rumble.")
             return
         }
         GamepadBridgeService.testRumble(context, left, right)
@@ -307,6 +323,28 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startNotificationPairing() {
         AdbPairingService.start(context)
         openDeveloperOptions()
+    }
+
+    private fun hasWifi(): Boolean = try {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    } catch (_: Exception) {
+        true // unknown: do not warn
+    }
+
+    /** Pairs with a TV's Wireless debugging from this phone and opens its port 5555. */
+    fun setUpOtherDevice(host: String, pairingPort: Int, code: String, connectPort: Int) {
+        busy = "Setting up the TV"
+        tvSetupMessage = null
+        viewModelScope.launch {
+            val error = withContext(Dispatchers.IO) {
+                RemoteAdbSetup.openPort5555(context, host, pairingPort, code, connectPort)
+            }
+            busy = null
+            tvSetupMessage = error ?: "Done. On the TV, open NeuroPad, choose \"PC port 5555\" and tap Connect. " +
+                "Repeat this after every TV restart."
+            say(if (error == null) "Port 5555 is open on the TV" else error)
+        }
     }
 
     fun pairManually(port: Int, code: String) {

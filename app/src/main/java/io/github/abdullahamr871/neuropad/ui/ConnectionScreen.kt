@@ -104,6 +104,21 @@ fun ConnectionScreen(vm: AppViewModel) {
                     if (Build.VERSION.SDK_INT < 30) {
                         Text("Wireless debugging needs Android 11. Use PC port 5555 or Root on this phone.", color = Np.Amber, fontSize = 13.sp)
                     }
+                    if (!vm.onWifi && !vm.hotspotOffline) {
+                        Text(
+                            "This device is not on Wi-Fi. Android turns Wireless debugging straight back off without " +
+                                "Wi-Fi, also on Ethernet. Turn Wi-Fi on and join a network (Ethernet can stay plugged in).",
+                            color = Np.Amber, fontSize = 13.sp,
+                        )
+                    }
+                    if (vm.isTv) {
+                        Text(
+                            "On a TV the pairing code disappears as soon as you leave the dialog, and TVs show no " +
+                                "notification to type it into. Set the TV up from a phone instead: open NeuroPad on the " +
+                                "phone, Connection > \"Set up a TV from this phone\", then choose PC port 5555 here.",
+                            color = Np.Amber, fontSize = 13.sp,
+                        )
+                    }
                     Step(1, "Connect to Wi-Fi, open Developer options and turn on Wireless debugging.")
                     Step(2, "Tap the Wireless debugging text itself, then \"Pair device with pairing code\".")
                     Step(3, "A NeuroPad notification appears. Type the six digit code into it.")
@@ -145,6 +160,9 @@ fun ConnectionScreen(vm: AppViewModel) {
                 }
             }
             AccessMode.PORT_5555 -> Panel(title = "Set up with a computer") {
+                if (vm.isTv) {
+                    Hint("No computer? Open NeuroPad on your phone: Connection > \"Set up a TV from this phone\" opens port 5555 on this TV over Wi-Fi.")
+                }
                 Step(1, "Enable USB debugging and connect the phone to a computer.")
                 Step(2, "Run the one-click installer, or the activator script, on the computer.")
                 Step(3, "Unplug the cable and tap Connect above.")
@@ -161,6 +179,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                 Hint("Keep NeuroPad allowed in your root manager (Magisk, KernelSU, APatch).")
             }
         }
+        if (!vm.isTv) TvSetupPanel(vm)
     })
 
     if (showPairDialog) {
@@ -216,11 +235,52 @@ fun ConnectionScreen(vm: AppViewModel) {
     }
 }
 
+/**
+ * Opens port 5555 on a TV (or any other Android device on the same Wi-Fi) from this phone,
+ * as `adb pair` + `adb connect` + `adb tcpip 5555` would from a computer.
+ */
 @Composable
-private fun NumberField(value: String, label: String, onChange: (String) -> Unit) {
+private fun TvSetupPanel(vm: AppViewModel) {
+    var host by remember { mutableStateOf("") }
+    var pairPort by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var connectPort by remember { mutableStateOf("") }
+    Panel(title = "Set up a TV from this phone") {
+        Hint("For Android TV and TV boxes, which cannot show the pairing code and NeuroPad at the same time. Phone and TV must be on the same Wi-Fi.")
+        Step(1, "On the TV: Developer options > Wireless debugging > on (the TV needs Wi-Fi for this).")
+        Step(2, "Open \"Pair device with pairing code\" on the TV and leave that dialog open.")
+        Step(3, "Type the TV's IP address, both ports and the code here, then tap the button.")
+        Step(4, "On the TV, open NeuroPad, choose PC port 5555 and tap Connect.")
+        OutlinedTextField(
+            value = host,
+            onValueChange = { text -> host = text.filter { it.isDigit() || it == '.' }.take(15) },
+            label = { Text("TV IP address, e.g. 192.168.1.40") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) { NumberField(pairPort, "Pairing port", maxLength = 5) { pairPort = it } }
+            Column(Modifier.weight(1f)) { NumberField(code, "Pairing code") { code = it } }
+        }
+        NumberField(connectPort, "Port under \"IP address & Port\"", maxLength = 5) { connectPort = it }
+        Hint("Already paired before? Leave the pairing port and code empty.")
+        vm.tvSetupMessage?.let { Text(it, fontSize = 13.sp, color = Np.TextDim) }
+        Button(
+            enabled = host.count { it == '.' } == 3 && (connectPort.toIntOrNull() ?: 0) in 1..65535 &&
+                (code.isEmpty() || ((pairPort.toIntOrNull() ?: 0) in 1..65535 && code.length == 6)),
+            onClick = { vm.setUpOtherDevice(host, pairPort.toIntOrNull() ?: 0, code, connectPort.toInt()) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Pair and open port 5555") }
+        Hint("Like any \"adb tcpip 5555\", the port closes when the TV restarts. Do this again afterwards.")
+    }
+}
+
+@Composable
+private fun NumberField(value: String, label: String, maxLength: Int = 6, onChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
-        onValueChange = { text -> onChange(text.filter(Char::isDigit).take(6)) },
+        onValueChange = { text -> onChange(text.filter(Char::isDigit).take(maxLength)) },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

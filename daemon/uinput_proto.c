@@ -11,6 +11,11 @@
  *     {"command":"report","report":[...]}
  *     {"command":"get_report_reply","id":N,"err":N,"report":[...]}
  *     {"command":"set_report_reply","id":N,"err":N}
+ *     {"command":"evdev_scan"}                            list physical controllers (Bluetooth, USB HID)
+ *     {"command":"evdev_open","path":"/dev/input/eventN"} read one exclusively (EVIOCGRAB)
+ *     {"command":"evdev_rumble","strong":N,"weak":N}      0..65535, on the opened controller
+ *     {"command":"evdev_hide","vid":N,"pid":N}            grab, and so hide, matching controllers
+ *     {"command":"evdev_close"}
  *
  *   stdout (daemon -> app)
  *     {"event":"ready","version":"2.0.0"}                 once, at start
@@ -19,6 +24,15 @@
  *     {"event":"output","id":1,"reportData":[...]}        rumble / LED output report
  *     {"event":"get_report","id":N,"reportId":N,"reportType":N}
  *     {"event":"set_report","id":N,"reportId":N,"reportType":N,"reportData":[...]}
+ *     {"event":"evdev_device","path":"...","name":"...","vid":N,"pid":N,"bus":N,"ff":0|1}
+ *     {"event":"evdev_scan_done","count":N}
+ *     {"event":"evdev_opened","path":"...","name":"...","vid":N,"pid":N,"bus":N,"grabbed":0|1,"ff":0|1,
+ *      "abs":[code,min,max,...],"keys":[code,...]}
+ *     {"event":"evdev","e":[type,code,value,...]}         one batch per SYN_REPORT
+ *     {"event":"evdev_lost"}                              the controller disconnected
+ *     {"event":"evdev_hidden","count":N}
+ *     {"event":"evdev_error","message":"..."}             not fatal, unlike "error"
+ *     {"event":"evdev_rumble_failed","message":"..."}     once, if the controller refuses rumble
  *
  * Diagnostics go to /data/local/tmp/uhid_err.log.
  *
@@ -36,12 +50,16 @@
 #include <unistd.h>
 #include <linux/input.h>
 #include <linux/uhid.h>
+#include <dirent.h>
+#include <limits.h>
+#include <sys/ioctl.h>
 
 #include "json_mini.h"
 
-#define NEUROPAD_DAEMON_VERSION "2.0.0"
+#define NEUROPAD_DAEMON_VERSION "2.1.0"
 #define LINE_MAX_LEN 16384
 #define VID_MICROSOFT 0x045E
+#define PID_XBOX_360 0x028E
 
 static int uhid_fd = -1;
 static int dev_created = 0;
@@ -153,7 +171,10 @@ static int create_device(void) {
         emit_error("cannot open /dev/uhid");
         return -1;
     }
-    if (parsed_vid == VID_MICROSOFT) patch_microsoft_descriptor();
+    /* The Xbox 360 profile is left alone: Android's layout for 045E:028E already maps
+     * Rx/Ry to the right stick and Z/Rz to the triggers. Moving the right stick to Z/Rz
+     * (as 1.0 did for every Microsoft profile) made it drive the triggers instead. */
+    if (parsed_vid == VID_MICROSOFT && parsed_pid != PID_XBOX_360) patch_microsoft_descriptor();
 
     struct uhid_event ev;
     memset(&ev, 0, sizeof(ev));
@@ -182,6 +203,333 @@ static int create_device(void) {
     printf("{\"event\":\"registered\"}\n");
     fflush(stdout);
     return 0;
+}
+
+
+/* ------------------------------------------------------------------ physical controllers (evdev) */
+
+/*
+ * Controllers that Android already drives itself (Bluetooth, USB HID) cannot be claimed
+ * over USB by the app. The shell user may read /dev/input, so the daemon reads them here,
+ * takes them away from Android with EVIOCGRAB (otherwise every press would arrive twice,
+ * once from the real controller and once from the virtual one) and forwards the events.
+ */
+#define BITS_LONG (sizeof(long) * 8)
+#define NLONGS(x) (((x) + BITS_LONG - 1) / BITS_LONG)
+#define TEST_BIT(bit, array) (((array)[(bit) / BITS_LONG] >> ((bit) % BITS_LONG)) & 1UL)
+#define MAX_HIDDEN 8
+
+/* Problems with a physical controller are reported without ending the session. */
+static void emit_evdev_error(const char *what) {
+    printf("{\"event\":\"evdev_error\",\"message\":\"%s: %s\"}\n", what, strerror(errno));
+    fflush(stdout);
+    fprintf(stderr, "[uinput_proto] %s: %s (errno=%d)\n", what, strerror(errno), errno);
+}
+
+static int evdev_fd = -1;
+static int evdev_ff_id = -1;
+static int hidden_fds[MAX_HIDDEN];
+static int hidden_count = 0;
+
+static void print_json_string(const char *s) {
+    putchar('"');
+    for (; *s; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c == '"' || c == '\\') printf("\\%c", c);
+        else if (c < 0x20) printf("\\u%04x", c);
+        else putchar(c);
+    }
+    putchar('"');
+}
+
+/* Virtual devices (our own uhid controller, uinput, ...) live under /sys/devices/virtual. */
+static int is_virtual_input(const char *event_name) {
+    char link[PATH_MAX], real[PATH_MAX];
+    snprintf(link, sizeof(link), "/sys/class/input/%s/device", event_name);
+    if (!realpath(link, real)) return 0;
+    return strstr(real, "/devices/virtual/") != NULL;
+}
+
+/* A gamepad has gamepad or joystick buttons and at least one stick axis. */
+static int is_controller(int fd, int *has_ff) {
+    unsigned long ev_bits[NLONGS(EV_MAX + 1)];
+    unsigned long key_bits[NLONGS(KEY_MAX + 1)];
+    memset(ev_bits, 0, sizeof(ev_bits));
+    memset(key_bits, 0, sizeof(key_bits));
+    if (ioctl(fd, EVIOCGBIT(0, sizeof(ev_bits)), ev_bits) < 0) return 0;
+    if (!TEST_BIT(EV_KEY, ev_bits) || !TEST_BIT(EV_ABS, ev_bits)) return 0;
+    if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits) < 0) return 0;
+    int buttons = TEST_BIT(BTN_GAMEPAD, key_bits) || TEST_BIT(BTN_EAST, key_bits) ||
+                  TEST_BIT(BTN_JOYSTICK, key_bits) || TEST_BIT(BTN_START, key_bits);
+    if (has_ff) *has_ff = TEST_BIT(EV_FF, ev_bits) ? 1 : 0;
+    return buttons;
+}
+
+static void print_identity(int fd, const char *path, int ff) {
+    char name[128] = "";
+    struct input_id id;
+    memset(&id, 0, sizeof(id));
+    ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name);
+    ioctl(fd, EVIOCGID, &id);
+    printf("\"path\":");
+    print_json_string(path);
+    printf(",\"name\":");
+    print_json_string(name);
+    printf(",\"vid\":%d,\"pid\":%d,\"bus\":%d,\"ff\":%d", id.vendor, id.product, id.bustype, ff);
+}
+
+/* Calls fn for every physical controller node; stops early when fn returns non-zero. */
+static int for_each_controller(int (*fn)(int fd, const char *path, int ff, void *arg), void *arg) {
+    DIR *dir = opendir("/dev/input");
+    if (!dir) {
+        emit_evdev_error("cannot list /dev/input");
+        return 0;
+    }
+    int count = 0;
+    struct dirent *e;
+    while ((e = readdir(dir)) != NULL) {
+        if (strncmp(e->d_name, "event", 5) != 0 || is_virtual_input(e->d_name)) continue;
+        char path[300];
+        snprintf(path, sizeof(path), "/dev/input/%s", e->d_name);
+        int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0) continue;
+        int ff = 0;
+        if (is_controller(fd, &ff)) {
+            count++;
+            int stop = fn(fd, path, ff, arg);
+            if (stop) {
+                closedir(dir);
+                return count;
+            }
+        }
+        close(fd);
+    }
+    closedir(dir);
+    return count;
+}
+
+static int scan_one(int fd, const char *path, int ff, void *arg) {
+    (void)arg;
+    printf("{\"event\":\"evdev_device\",");
+    print_identity(fd, path, ff);
+    printf("}\n");
+    return 0;
+}
+
+static void handle_evdev_scan(void) {
+    int count = for_each_controller(scan_one, NULL);
+    printf("{\"event\":\"evdev_scan_done\",\"count\":%d}\n", count);
+    fflush(stdout);
+}
+
+static void evdev_close(void) {
+    if (evdev_fd < 0) return;
+    if (evdev_ff_id >= 0) {
+        ioctl(evdev_fd, EVIOCRMFF, evdev_ff_id);
+        evdev_ff_id = -1;
+    }
+    ioctl(evdev_fd, EVIOCGRAB, 0);
+    close(evdev_fd);
+    evdev_fd = -1;
+}
+
+/* Prints the current value of every key and axis, as if it had just changed. */
+static void print_state_batch(void) {
+    unsigned long key_bits[NLONGS(KEY_MAX + 1)], key_state[NLONGS(KEY_MAX + 1)];
+    unsigned long abs_bits[NLONGS(ABS_MAX + 1)];
+    memset(key_bits, 0, sizeof(key_bits));
+    memset(key_state, 0, sizeof(key_state));
+    memset(abs_bits, 0, sizeof(abs_bits));
+    ioctl(evdev_fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits);
+    ioctl(evdev_fd, EVIOCGKEY(sizeof(key_state)), key_state);
+    ioctl(evdev_fd, EVIOCGBIT(EV_ABS, sizeof(abs_bits)), abs_bits);
+    printf("{\"event\":\"evdev\",\"e\":[");
+    int first = 1;
+    for (int k = 0; k <= KEY_MAX; k++) {
+        if (!TEST_BIT(k, key_bits)) continue;
+        printf(first ? "%d,%d,%d" : ",%d,%d,%d", EV_KEY, k, (int)TEST_BIT(k, key_state));
+        first = 0;
+    }
+    for (int a = 0; a <= ABS_MAX; a++) {
+        struct input_absinfo info;
+        if (!TEST_BIT(a, abs_bits) || ioctl(evdev_fd, EVIOCGABS(a), &info) < 0) continue;
+        printf(first ? "%d,%d,%d" : ",%d,%d,%d", EV_ABS, a, info.value);
+        first = 0;
+    }
+    printf("]}\n");
+}
+
+static void handle_evdev_open(const char *line) {
+    char path[64];
+    if (!get_string(line, "path", path, sizeof(path)) || strncmp(path, "/dev/input/event", 16) != 0) {
+        errno = EINVAL;
+        emit_evdev_error("evdev_open needs a /dev/input/event path");
+        return;
+    }
+    evdev_close();
+    int fd = open(path, O_RDWR | O_CLOEXEC | O_NONBLOCK);
+    if (fd < 0) fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK); /* no rumble then */
+    if (fd < 0) {
+        emit_evdev_error("cannot open the controller");
+        return;
+    }
+    int ff = 0;
+    if (!is_controller(fd, &ff)) {
+        close(fd);
+        errno = ENODEV;
+        emit_evdev_error("not a controller");
+        return;
+    }
+    evdev_fd = fd;
+    int grabbed = ioctl(fd, EVIOCGRAB, 1) == 0;
+    if (!grabbed) fprintf(stderr, "[uinput_proto] EVIOCGRAB failed: %s\n", strerror(errno));
+
+    unsigned long key_bits[NLONGS(KEY_MAX + 1)], abs_bits[NLONGS(ABS_MAX + 1)];
+    memset(key_bits, 0, sizeof(key_bits));
+    memset(abs_bits, 0, sizeof(abs_bits));
+    ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits);
+    ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(abs_bits)), abs_bits);
+
+    printf("{\"event\":\"evdev_opened\",");
+    print_identity(fd, path, ff);
+    printf(",\"grabbed\":%d,\"abs\":[", grabbed);
+    int first = 1;
+    for (int a = 0; a <= ABS_MAX; a++) {
+        struct input_absinfo info;
+        if (!TEST_BIT(a, abs_bits) || ioctl(fd, EVIOCGABS(a), &info) < 0) continue;
+        printf(first ? "%d,%d,%d" : ",%d,%d,%d", a, info.minimum, info.maximum);
+        first = 0;
+    }
+    printf("],\"keys\":[");
+    first = 1;
+    for (int k = 0; k <= KEY_MAX; k++) {
+        if (!TEST_BIT(k, key_bits)) continue;
+        printf(first ? "%d" : ",%d", k);
+        first = 0;
+    }
+    printf("]}\n");
+    print_state_batch();
+    fflush(stdout);
+    fprintf(stderr, "[uinput_proto] reading %s (grabbed=%d ff=%d)\n", path, grabbed, ff);
+}
+
+static void handle_evdev_rumble(const char *line) {
+    if (evdev_fd < 0) return;
+    int strong = get_int(line, "strong", 0);
+    int weak = get_int(line, "weak", 0);
+    if (strong < 0) strong = 0;
+    if (strong > 0xFFFF) strong = 0xFFFF;
+    if (weak < 0) weak = 0;
+    if (weak > 0xFFFF) weak = 0xFFFF;
+
+    struct input_event play;
+    memset(&play, 0, sizeof(play));
+    play.type = EV_FF;
+    if (strong == 0 && weak == 0) {
+        if (evdev_ff_id < 0) return;
+        play.code = (uint16_t)evdev_ff_id;
+        play.value = 0;
+        if (write(evdev_fd, &play, sizeof(play)) < 0) fprintf(stderr, "[uinput_proto] rumble stop: %s\n", strerror(errno));
+        return;
+    }
+    struct ff_effect effect;
+    memset(&effect, 0, sizeof(effect));
+    effect.type = FF_RUMBLE;
+    effect.id = (int16_t)evdev_ff_id; /* -1 uploads a new effect, otherwise updates it */
+    effect.u.rumble.strong_magnitude = (uint16_t)strong;
+    effect.u.rumble.weak_magnitude = (uint16_t)weak;
+    effect.replay.length = 5000; /* the app stops it earlier; this is only a safety net */
+    if (ioctl(evdev_fd, EVIOCSFF, &effect) < 0) {
+        static int reported = 0;
+        if (!reported++) {
+            printf("{\"event\":\"evdev_rumble_failed\",\"message\":\"%s\"}\n", strerror(errno));
+            fflush(stdout);
+        }
+        return;
+    }
+    evdev_ff_id = effect.id;
+    play.code = (uint16_t)evdev_ff_id;
+    play.value = 1;
+    if (write(evdev_fd, &play, sizeof(play)) < 0) fprintf(stderr, "[uinput_proto] rumble play: %s\n", strerror(errno));
+}
+
+struct hide_target {
+    int vid, pid;
+};
+
+static int hide_one(int fd, const char *path, int ff, void *arg) {
+    (void)ff;
+    struct hide_target *t = (struct hide_target *)arg;
+    struct input_id id;
+    if (hidden_count >= MAX_HIDDEN || ioctl(fd, EVIOCGID, &id) < 0) return 0;
+    if (id.vendor != t->vid || id.product != t->pid) return 0;
+    int keep = dup(fd);
+    if (keep < 0) return 0;
+    if (ioctl(keep, EVIOCGRAB, 1) == 0) {
+        hidden_fds[hidden_count++] = keep;
+        fprintf(stderr, "[uinput_proto] hid %s from Android\n", path);
+    } else {
+        close(keep);
+    }
+    return 0;
+}
+
+static void handle_evdev_hide(const char *line) {
+    struct hide_target t = {get_int(line, "vid", -1), get_int(line, "pid", -1)};
+    int before = hidden_count;
+    if (t.vid >= 0 && t.pid >= 0) for_each_controller(hide_one, &t);
+    printf("{\"event\":\"evdev_hidden\",\"count\":%d}\n", hidden_count - before);
+    fflush(stdout);
+}
+
+static void release_hidden(void) {
+    for (int i = 0; i < hidden_count; i++) {
+        ioctl(hidden_fds[i], EVIOCGRAB, 0);
+        close(hidden_fds[i]);
+    }
+    hidden_count = 0;
+}
+
+/* Reads every pending event; returns -1 when the controller has gone away. */
+static int read_evdev(void) {
+    static int batch[3 * 256];
+    static int batch_len = 0;
+    struct input_event evs[64];
+    for (;;) {
+        ssize_t r = read(evdev_fd, evs, sizeof(evs));
+        if (r < 0) {
+            if (errno == EAGAIN || errno == EINTR) return 0;
+            return -1;
+        }
+        if (r == 0) return -1;
+        int n = (int)(r / (ssize_t)sizeof(evs[0]));
+        for (int i = 0; i < n; i++) {
+            const struct input_event *ev = &evs[i];
+            if (ev->type == EV_SYN && ev->code == SYN_DROPPED) {
+                batch_len = 0;
+                print_state_batch();
+                continue;
+            }
+            if (ev->type == EV_SYN && ev->code == SYN_REPORT) {
+                if (batch_len > 0) {
+                    printf("{\"event\":\"evdev\",\"e\":[");
+                    for (int j = 0; j < batch_len; j++) printf(j ? ",%d" : "%d", batch[j]);
+                    printf("]}\n");
+                    batch_len = 0;
+                }
+                continue;
+            }
+            if ((ev->type != EV_KEY && ev->type != EV_ABS) || (ev->type == EV_KEY && ev->value == 2)) continue; /* skip autorepeat */
+            if (batch_len + 3 > (int)(sizeof(batch) / sizeof(batch[0]))) continue;
+            batch[batch_len++] = ev->type;
+            batch[batch_len++] = ev->code;
+            batch[batch_len++] = ev->value;
+        }
+        if (fflush(stdout) != 0) {
+            running = 0;
+            return 0;
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ stdin commands */
@@ -253,6 +601,26 @@ static void handle_set_report_reply(const char *line) {
 static void handle_line(const char *line) {
     if (command_is(line, "register")) {
         handle_register(line);
+        return;
+    }
+    if (command_is(line, "evdev_scan")) {
+        handle_evdev_scan();
+        return;
+    }
+    if (command_is(line, "evdev_open")) {
+        handle_evdev_open(line);
+        return;
+    }
+    if (command_is(line, "evdev_rumble")) {
+        handle_evdev_rumble(line);
+        return;
+    }
+    if (command_is(line, "evdev_hide")) {
+        handle_evdev_hide(line);
+        return;
+    }
+    if (command_is(line, "evdev_close")) {
+        evdev_close();
         return;
     }
     if (!dev_created || uhid_fd < 0) return;
@@ -328,15 +696,19 @@ int main(int argc, char **argv) {
     int skipping = 0; /* inside an over-long line that is being discarded */
 
     while (running) {
-        struct pollfd pfds[2];
+        /* A negative fd is ignored by poll(), so absent devices simply never fire. */
+        struct pollfd pfds[3];
         pfds[0].fd = STDIN_FILENO;
         pfds[0].events = POLLIN;
         pfds[0].revents = 0;
         pfds[1].fd = uhid_fd;
         pfds[1].events = POLLIN;
         pfds[1].revents = 0;
+        pfds[2].fd = evdev_fd;
+        pfds[2].events = POLLIN;
+        pfds[2].revents = 0;
 
-        if (poll(pfds, uhid_fd >= 0 ? 2 : 1, -1) < 0) {
+        if (poll(pfds, 3, -1) < 0) {
             if (errno == EINTR) continue;
             break;
         }
@@ -371,6 +743,19 @@ int main(int argc, char **argv) {
             }
         }
 
+        if (evdev_fd >= 0 && pfds[2].revents) {
+            int gone = (pfds[2].revents & (POLLHUP | POLLERR | POLLNVAL)) != 0;
+            if (!gone && (pfds[2].revents & POLLIN)) gone = read_evdev() < 0;
+            if (gone) {
+                fprintf(stderr, "[uinput_proto] the physical controller went away\n");
+                close(evdev_fd);
+                evdev_fd = -1;
+                evdev_ff_id = -1;
+                printf("{\"event\":\"evdev_lost\"}\n");
+                fflush(stdout);
+            }
+        }
+
         if (uhid_fd >= 0 && (pfds[1].revents & POLLIN)) {
             struct uhid_event ev;
             while (read(uhid_fd, &ev, sizeof(ev)) > 0) handle_uhid_event(&ev);
@@ -380,6 +765,8 @@ int main(int argc, char **argv) {
         }
     }
 
+    evdev_close();
+    release_hidden();
     destroy_device();
     fprintf(stderr, "[uinput_proto] stopped\n");
     return 0;
