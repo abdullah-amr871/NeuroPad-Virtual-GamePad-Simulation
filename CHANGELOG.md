@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.1.1
+
+### Fixed
+
+- **"Not connected" right after pairing with Wireless debugging.** The app tried to connect
+  only once after pairing, often before Android was ready, sometimes on the port from the
+  last time Wireless debugging was on, and only wrote the failure to the log. It now retries
+  for a few seconds with the current port, connects by itself when you come back to the
+  app, and says on the Connection tab why it could not connect.
+
 ## 2.1.0
 
 ### Added

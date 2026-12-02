@@ -195,6 +195,56 @@ class AdbPairingService : Service() {
         }
 
         /**
+         * adbd often refuses the first connection for a moment after pairing, and the connect
+         * port can still be the one from the last time Wireless debugging was on (it changes
+         * every time). So this retries for a few seconds, picking up the port that mDNS
+         * discovery keeps current, and reports why it failed instead of only logging it.
+         */
+        private fun connectAfterPairing(manager: AdbConnectionManager, settings: Settings, knownPort: Int) {
+            if (manager.isConnected) {
+                BridgeState.adb.value = AdbStatus.Connected(settings.wirelessPort)
+                return
+            }
+            var lastError = "the connection port is not known yet"
+            var lastPort = 0
+            for (attempt in 1..CONNECT_ATTEMPTS) {
+                val port = settings.wirelessPort.takeIf { it > 0 } ?: knownPort
+                if (port > 0) {
+                    lastPort = port
+                    BridgeState.adb.value = AdbStatus.Connecting
+                    try {
+                        if (manager.connect(AdbConnectionManager.LOOPBACK, port)) {
+                            settings.wirelessPort = port
+                            BridgeState.adb.value = AdbStatus.Connected(port)
+                            BridgeState.log("ADB", "Connected on port $port after pairing")
+                            return
+                        }
+                        lastError = "connection refused"
+                    } catch (e: Throwable) {
+                        lastError = e.message ?: e.javaClass.simpleName
+                    }
+                    BridgeState.log("ADB", "Connect attempt $attempt on port $port failed: $lastError")
+                }
+                try {
+                    Thread.sleep(CONNECT_RETRY_MS)
+                } catch (_: InterruptedException) {
+                    break
+                }
+            }
+            BridgeState.adb.value = AdbStatus.Failed(
+                if (lastPort > 0) {
+                    "Paired, but connecting to port $lastPort failed ($lastError). " +
+                        "Tap Enter port and type the number after the colon under \"IP address & Port\"."
+                } else {
+                    "Paired. Now tap Enter port and type the number after the colon under \"IP address & Port\"."
+                },
+            )
+        }
+
+        private const val CONNECT_ATTEMPTS = 4
+        private const val CONNECT_RETRY_MS = 1200L
+
+        /**
          * Pairs and, when the connect port is known, connects right away.
          * Blocking. @return null on success, otherwise a message for the user.
          */
@@ -208,16 +258,8 @@ class AdbPairingService : Service() {
                 settings.paired = true
                 state.value = State.PAIRED
                 message.value = ""
-                val port = connectPort.takeIf { it > 0 } ?: settings.wirelessPort
-                if (port > 0) {
-                    try {
-                        if (!manager.isConnected && manager.connect(AdbConnectionManager.LOOPBACK, port)) {
-                            BridgeState.adb.value = AdbStatus.Connected(port)
-                        }
-                    } catch (e: Throwable) {
-                        BridgeState.log("ADB", "Paired, but the first connect failed: ${e.message}")
-                    }
-                }
+                BridgeState.log("ADB", "Paired with Wireless debugging")
+                connectAfterPairing(manager, settings, connectPort)
                 null
             } catch (e: Throwable) {
                 state.value = State.FAILED
