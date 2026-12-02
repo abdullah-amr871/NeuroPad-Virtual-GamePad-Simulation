@@ -60,6 +60,7 @@
 #define LINE_MAX_LEN 16384
 #define VID_MICROSOFT 0x045E
 #define PID_XBOX_360 0x028E
+#define NEUROPAD_PHYS "neuropad-virtual"
 
 static int uhid_fd = -1;
 static int dev_created = 0;
@@ -180,6 +181,9 @@ static int create_device(void) {
     memset(&ev, 0, sizeof(ev));
     ev.type = UHID_CREATE2;
     strncpy((char *)ev.u.create2.name, parsed_name, sizeof(ev.u.create2.name) - 1);
+    /* Marks the device as ours, so that evdev_scan never offers it as a physical controller.
+     * phys is not used by Android or the kernel drivers to identify a controller. */
+    strncpy((char *)ev.u.create2.phys, NEUROPAD_PHYS, sizeof(ev.u.create2.phys) - 1);
     /*
      * create2.uniq is left empty on purpose. With a valid MAC address the kernel's Sony
      * drivers would bind to the DualShock 4 profile and expect Sony's own report layout,
@@ -242,12 +246,24 @@ static void print_json_string(const char *s) {
     putchar('"');
 }
 
-/* Virtual devices (our own uhid controller, uinput, ...) live under /sys/devices/virtual. */
-static int is_virtual_input(const char *event_name) {
+/*
+ * Skips software devices that are not controllers someone is holding: uinput devices
+ * (/sys/devices/virtual/input/...). Devices created through uhid are kept, because
+ * Android's Bluetooth stack creates every Bluetooth controller that way
+ * (/sys/devices/virtual/misc/uhid/...); NeuroPad's own controller among them is
+ * recognised by its phys string instead (see is_own_device).
+ */
+static int is_software_input(const char *event_name) {
     char link[PATH_MAX], real[PATH_MAX];
     snprintf(link, sizeof(link), "/sys/class/input/%s/device", event_name);
     if (!realpath(link, real)) return 0;
-    return strstr(real, "/devices/virtual/") != NULL;
+    return strstr(real, "/devices/virtual/") != NULL && strstr(real, "/misc/uhid/") == NULL;
+}
+
+static int is_own_device(int fd) {
+    char phys[64] = "";
+    if (ioctl(fd, EVIOCGPHYS(sizeof(phys) - 1), phys) < 0) return 0;
+    return strcmp(phys, NEUROPAD_PHYS) == 0;
 }
 
 /* A gamepad has gamepad or joystick buttons and at least one stick axis. */
@@ -288,13 +304,13 @@ static int for_each_controller(int (*fn)(int fd, const char *path, int ff, void 
     int count = 0;
     struct dirent *e;
     while ((e = readdir(dir)) != NULL) {
-        if (strncmp(e->d_name, "event", 5) != 0 || is_virtual_input(e->d_name)) continue;
+        if (strncmp(e->d_name, "event", 5) != 0 || is_software_input(e->d_name)) continue;
         char path[300];
         snprintf(path, sizeof(path), "/dev/input/%s", e->d_name);
         int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
         if (fd < 0) continue;
         int ff = 0;
-        if (is_controller(fd, &ff)) {
+        if (!is_own_device(fd) && is_controller(fd, &ff)) {
             count++;
             int stop = fn(fd, path, ff, arg);
             if (stop) {
@@ -374,7 +390,7 @@ static void handle_evdev_open(const char *line) {
         return;
     }
     int ff = 0;
-    if (!is_controller(fd, &ff)) {
+    if (is_own_device(fd) || !is_controller(fd, &ff)) {
         close(fd);
         errno = ENODEV;
         emit_evdev_error("not a controller");
