@@ -66,12 +66,12 @@ Works with **XInput (Xbox-mode) USB gamepads** and, since 2.1, with **Bluetooth 
 
 ## Download
 
-**[Download NeuroPad 2.1.2](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v2.1.2)** &nbsp;·&nbsp; [all releases](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases)
+**[Download NeuroPad 2.1.3](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v2.1.3)** &nbsp;·&nbsp; [all releases](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases)
 
 | File | Use it when |
 | :--- | :--- |
-| `NeuroPad_2.1.2_OneClick_Installer.zip` | You have a computer nearby. Installs everything with one double-click. |
-| `NeuroPad_2.1.2.apk` | You want to install straight on the phone (Android 11+, Wireless debugging). |
+| `NeuroPad_2.1.3_OneClick_Installer.zip` | You have a computer nearby. Installs everything with one double-click. |
+| `NeuroPad_2.1.3.apk` | You want to install straight on the phone (Android 11+, Wireless debugging). |
 
 ## Requirements
 
@@ -94,7 +94,7 @@ Android closes the ADB port when the phone reboots. Afterwards, connect it again
 
 ### Option B: on the phone only (Android 11+)
 
-1. Install `NeuroPad_2.1.2.apk`.
+1. Install `NeuroPad_2.1.3.apk`.
 2. Open the **Connection** tab, keep **Wireless debugging** selected and tap **Start pairing**.
 3. In Developer options, enable **Wireless debugging**, tap the text itself and choose **Pair device with pairing code**.
 4. Type the six digit code into the NeuroPad notification.
@@ -110,7 +110,7 @@ Choose **Root** in the Connection tab and grant superuser access. No ADB, Wi-Fi 
 
 On a TV the Wireless debugging pairing code disappears as soon as you leave the dialog, and TVs show no notification to type it into. So the TV is set up **from your phone**:
 
-1. Install `NeuroPad_2.1.2.apk` on the TV (for example with a file manager from a USB stick, or `adb install`) and on your phone.
+1. Install `NeuroPad_2.1.3.apk` on the TV (for example with a file manager from a USB stick, or `adb install`) and on your phone.
 2. On the TV, in **Settings > Device Preferences > About**, click **Build** seven times. The TV must be on **Wi-Fi**: Android switches Wireless debugging straight back off on Ethernet only (the cable can stay plugged in).
 3. On the TV, open **Developer options > Wireless debugging**, turn it on and open **Pair device with pairing code**. Leave that dialog open.
 4. On the phone, open NeuroPad > **Connection > Set up a TV from this phone**. Enter the TV's IP address, the pairing port and code, and the port shown under **IP address & Port**, then tap **Pair and open port 5555**.
@@ -133,33 +133,41 @@ If `adb` in Termux fails with a linker error, run `pkg upgrade` first.
 
 </details>
 
-## Tested controllers
+## Confirmed controllers
 
 | Controller | Status |
 | :--- | :--- |
-| GameSir G8 Plus (MFi), USB | Works, rumble included (Nothing Phone 2, Android 16) |
-| Razer Kishi Ultra, USB | Works (user report) |
+| GameSir G8 Plus (MFi), USB | Works, rumble included (Nothing Phone 2, Android 16). Switch it to **XInput mode** by hand; in Android / HID mode it has no rumble |
+| Razer Kishi Ultra, USB | Works (two user reports) |
 | Spinbot Arcade, USB | Works, rumble included (user report) |
 | GameSir G8 Plus / G8+ Galileo, Bluetooth | Input works; **no rumble** (Android exposes none for it over Bluetooth). Use the cable for rumble |
 | Spinbot Arcade, Bluetooth | Input works; **no rumble** over Bluetooth (user report) |
-| Other XInput USB gamepads | Should work. If your controller has a mode switch, set it to Xbox / XInput |
 
-## Controllers that should work (not confirmed yet)
+## Controllers that should work over USB (not confirmed yet)
 
-Nobody has confirmed these with NeuroPad yet. They support XInput (Xbox mode) **over USB**, which is the path NeuroPad was built for, so they should work with a cable. If yours has a mode switch, set it to **Xbox / XInput / X-mode**. Over Bluetooth, input should work, but rumble depends on the phone (see below).
+Nobody has confirmed these with NeuroPad yet. They have an XInput (Xbox) mode **over USB**, which is the path NeuroPad was built for, so they should work with a cable. If yours has a mode switch, set it to **Xbox / XInput / X-mode**. Tried one? Tell us in an issue, with the report from **Settings > Diagnostics**.
 
 **Mobile (phone clamp) controllers with rumble motors**
 
 | Brand | Controllers |
 | :--- | :--- |
-| GameSir | G8 Plus (MFi), G8 Galileo, X2 Pro (Xbox edition), X3 Pro, X4 Aileron |
-| Razer | Kishi Ultra, Kishi V2 Pro, Kishi V3 Pro |
+| GameSir | X2 Pro (Xbox edition), X3 Pro, X4 Aileron |
+| Razer | Kishi V2 Pro, Kishi V3 Pro |
+| EasySMX | M20 in XInput mode (one report of it not working, not diagnosed yet) |
 
-> NeuroPad passes rumble to the controller's motors, so the controller must have rumble motors. Check that yours lists rumble or vibration in its specs. Controllers without motors can still be used for input; turn on **Settings > Rumble > Rumble on the phone too** to feel the rumble in the phone instead.
->
-> Bluetooth controllers work since 2.1. Pair the controller with the phone as usual, then start the bridge. Rumble reaches a Bluetooth controller only if Android's own driver for it supports rumble (Xbox and PlayStation pads do, most phone-clamp controllers in Bluetooth mode do not); for the others, **Rumble on the phone too** still works. Since 2.1.2 the Home tab says so when your controller cannot rumble over its connection.
->
-> Not supported yet: gyro passthrough, two controllers at the same time, and the Nintendo Switch Pro controller on phones whose system has no Switch controller driver.
+**Input only: no rumble motors**
+
+These can be used as controllers, but have nothing to rumble. Turn on **Settings > Rumble > Rumble on the phone too** to feel rumble in the phone instead.
+
+| Controller | Notes |
+| :--- | :--- |
+| GameSir G8 Galileo (original, not the G8 Plus) | No rumble motors |
+| GameSir X5 Lite | No rumble motors. One report of no input at all; support is being added (2.1.3 says so instead of failing silently) |
+| 8BitDo Ultimate Mobile | No rumble motors, Bluetooth only |
+
+**Bluetooth controllers** work since 2.1. Pair the controller with the phone as usual, then start the bridge. Rumble reaches a Bluetooth controller only if Android's own driver for it supports rumble (Xbox and PlayStation pads do, most phone-clamp controllers in Bluetooth mode do not); for the others, **Rumble on the phone too** still works. The Home tab says so when your controller cannot rumble over its connection.
+
+**Not supported yet:** gyro passthrough, two controllers at the same time, and the Nintendo Switch Pro controller on phones whose system has no Switch controller driver (NeuroPad says so when you connect one; wired support without that driver is planned for 2.2).
 
 **Console / PC controllers with rumble motors (USB cable or USB-C adapter)**
 
@@ -265,6 +273,15 @@ Run the PC installer once, or use Wireless debugging so the app can install it.
 
 **Does it work with Bluetooth gamepads?**
 Yes, since 2.1. Pair the controller in Android's Bluetooth settings, then start the bridge. The driver takes the controller over from Android, so games only see the virtual controller. Whether it rumbles depends on Android's driver for that controller; the app's log says so when it cannot.
+
+**My GameSir G8 Plus (MFi) is found, but it does not rumble.**
+It is probably in Android / HID mode. Switch it to XInput (Xbox) mode by hand with its mode button or key combination, then reconnect it. Since 2.1.3 the Home tab tells you when this is the case.
+
+**Does it work on tablets (Lenovo Legion Tab, Legion Y700 and others)?**
+Tablets work like phones: they need USB host (OTG) support, and Android 11 or newer for Wireless debugging (or PC port 5555, or root). Tablet reports are welcome.
+
+**Can an Android update break NeuroPad?**
+NeuroPad uses standard Android features (Wireless debugging and the shell's access to virtual controllers). An update could restrict them, as with any app of this kind, but none has so far. If it stops connecting after a big update, pair Wireless debugging again.
 
 **Every button press counts twice.**
 Update to 2.1. Android saw the real controller next to the virtual one; the driver now hides the real one from games while the bridge runs.

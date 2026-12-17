@@ -105,6 +105,8 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
     val connectedPad by BridgeState.usbDeviceName.collectAsStateWithLifecycle()
     val rumble by BridgeState.rumble.collectAsStateWithLifecycle()
     val padRumble by BridgeState.padRumble.collectAsStateWithLifecycle()
+    val padNote by BridgeState.padNote.collectAsStateWithLifecycle()
+    val rumbleTest by BridgeState.rumbleTest.collectAsStateWithLifecycle()
 
     TwoPane(first = {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,12 +207,12 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
                 }
             },
         ) {
-            if (padRumble == false) {
+            if (padRumble == false || padNote != null) {
                 // Bluetooth pads whose Android driver has no rumble (GameSir G8 and others in
                 // Bluetooth mode), or USB pads in a mode without a rumble endpoint.
                 Text(
-                    "This controller cannot rumble over this connection on Android. " +
-                        "Connect it with a USB cable for rumble, or let the phone vibrate instead.",
+                    padNote ?: ("This controller cannot rumble over this connection on Android. " +
+                        "Connect it with a USB cable for rumble, or let the phone vibrate instead."),
                     color = Np.Amber, fontSize = 13.sp,
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -229,6 +231,7 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
                     Text("Both")
                 }
             }
+            rumbleTest?.let { Text(it, color = Np.TextDim, fontSize = 13.sp) }
         }
 
         SupportBanner { onNavigate(AppViewModel.TAB_SUPPORT) }

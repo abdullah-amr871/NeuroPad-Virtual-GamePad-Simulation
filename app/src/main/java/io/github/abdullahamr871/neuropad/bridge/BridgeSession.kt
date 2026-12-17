@@ -99,6 +99,8 @@ class BridgeSession(
     @Volatile private var inputHasRumble = false
     @Volatile private var inputOpenError: String? = null
     private var reportedNoInputRumble = false
+    /** Set when the kernel refused a force-feedback effect (EVIOCSFF); the pipe write alone says nothing. */
+    @Volatile private var inputRumbleFailed = false
 
     // Statistics, published to the UI at most ten times a second.
     private var usbPackets = 0L
@@ -168,13 +170,35 @@ class BridgeSession(
         // The raw USB path only understands XInput. A USB pad in HID mode that merely has a
         // gamepad-like name goes through /dev/input like a Bluetooth pad, when Android sees it.
         val usbPad = UsbGamepadManager.findCompatible(context)
-        if (usbPad != null && (UsbGamepadManager.hasXInputInterface(usbPad) || InputGamepads.first(context) == null)) {
-            source = Source.USB
-            usb.register()
-            usb.scanAndConnect()
-        } else {
-            step("Opening the gamepad")
-            openInputController()
+        val androidPad = InputGamepads.first(context)
+        when {
+            usbPad != null && UsbGamepadManager.hasXInputInterface(usbPad) -> {
+                source = Source.USB
+                BridgeState.inputPath.value = "USB (XInput)"
+                usb.register()
+                usb.scanAndConnect()
+            }
+            androidPad != null -> {
+                step("Opening the gamepad")
+                openInputController()
+                BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
+                if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad) && !inputHasRumble) {
+                    // A pad on a cable that is not in XInput mode, such as a GameSir G8+ MFi
+                    // left in Android / HID mode: input works, rumble needs XInput mode.
+                    BridgeState.padNote.value = "Your controller is connected in Android / HID mode, which has no rumble. " +
+                        "Switch it to XInput (Xbox) mode with its mode button or key combination, then reconnect it."
+                    BridgeState.log("Bridge", "${UsbGamepadManager.displayName(usbPad)} is not in XInput mode")
+                }
+            }
+            usbPad != null -> {
+                // 2.1.2 and earlier read such a pad as XInput anyway, and no input worked.
+                throw IllegalStateException(unreadableUsbPad(usbPad))
+            }
+            else -> {
+                step("Opening the gamepad")
+                openInputController()
+                BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
+            }
         }
         BridgeState.status.value = BridgeStatus.Running(profile.deviceName)
         BridgeState.log("Bridge", "Virtual ${profile.label} is live")
@@ -210,6 +234,19 @@ class BridgeSession(
         if (mapper == null) throw IllegalStateException("The driver did not open ${pick.name}.")
         source = Source.INPUT
         BridgeState.usbDeviceName.value = pick.name
+    }
+
+    private fun unreadableUsbPad(dev: UsbDevice): String {
+        val name = UsbGamepadManager.displayName(dev)
+        val ids = "%04X:%04X".format(dev.vendorId, dev.productId)
+        return if (dev.vendorId == UsbGamepadManager.VENDOR_NINTENDO && dev.productId == UsbGamepadManager.PID_SWITCH_PRO) {
+            "The Switch Pro Controller needs a Switch controller driver that this phone's system does not have. " +
+                "Try it over Bluetooth; wired support without that driver is planned for NeuroPad 2.2."
+        } else {
+            "$name ($ids) is connected in a mode NeuroPad can't read yet. If it has a mode switch, set it to " +
+                "XInput / Xbox (X) mode and reconnect it. Otherwise please send the report from Settings > Diagnostics, " +
+                "so support can be added."
+        }
     }
 
     private fun busName(bus: Int) = when (bus) {
@@ -381,7 +418,13 @@ class BridgeSession(
                 }
                 scanLatch.countDown()
             }
-            "evdev_rumble_failed" -> BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
+            "evdev_rumble_failed" -> {
+                // The driver reports this only once, so it is remembered for later tests.
+                inputRumbleFailed = true
+                BridgeState.padRumble.value = false
+                BridgeState.rumbleTest.value = "The controller refused the rumble command. Send the report from Settings > Diagnostics."
+                BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
+            }
             "error" -> {
                 daemonError = friendlyDaemonError(obj.optString("message"))
                 BridgeState.log("Driver", obj.optString("message"))
@@ -564,6 +607,13 @@ class BridgeSession(
     fun testRumble(left: Int, right: Int, durationMs: Long) {
         applyRumble(left, right, RumbleSource.TEST)
         BridgeState.log("Rumble", if (lastRumbleWriteOk) "Test sent to the gamepad" else "Test failed: the gamepad did not accept the rumble command")
+        BridgeState.rumbleTest.value = when {
+            source == Source.INPUT && inputRumbleFailed ->
+                "The controller refused the rumble command. Send the report from Settings > Diagnostics."
+            lastRumbleWriteOk -> "Test sent to the controller. If it did not vibrate, it may have no rumble motors."
+            BridgeState.padRumble.value == false -> "Not sent: this controller offers no rumble over this connection."
+            else -> "The controller refused the rumble command. Send the report from Settings > Diagnostics."
+        }
         synchronized(scheduler) {
             if (!scheduler.isShutdown) {
                 watchdog?.cancel(false)
