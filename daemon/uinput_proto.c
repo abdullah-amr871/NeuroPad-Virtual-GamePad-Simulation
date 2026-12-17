@@ -56,7 +56,7 @@
 
 #include "json_mini.h"
 
-#define NEUROPAD_DAEMON_VERSION "2.1.0"
+#define NEUROPAD_DAEMON_VERSION "2.1.2"
 #define LINE_MAX_LEN 16384
 #define VID_MICROSOFT 0x045E
 #define PID_XBOX_360 0x028E
@@ -146,6 +146,32 @@ static void patch_microsoft_descriptor(void) {
     }
 }
 
+static void handle_uhid_event(const struct uhid_event *ev);
+
+/*
+ * The kernel sends UHID_START once a driver has bound to the new device. Reporting
+ * "registered" before that (as 2.1.1 did) let the app send input that the kernel dropped.
+ * Other events that arrive meanwhile are handled normally. Gives up after one second:
+ * some kernels start the device without telling.
+ */
+static void wait_for_start(void) {
+    for (int waited = 0; waited < 1000;) {
+        struct pollfd pfd = {uhid_fd, POLLIN, 0};
+        int r = poll(&pfd, 1, 50);
+        waited += 50;
+        if (r <= 0 || !(pfd.revents & POLLIN)) continue;
+        struct uhid_event ev;
+        while (read(uhid_fd, &ev, sizeof(ev)) > 0) {
+            if (ev.type == UHID_START) {
+                fprintf(stderr, "[uinput_proto] UHID_START after ~%d ms\n", waited);
+                return;
+            }
+            handle_uhid_event(&ev);
+        }
+    }
+    fprintf(stderr, "[uinput_proto] no UHID_START within 1 s, continuing\n");
+}
+
 static void destroy_device(void) {
     if (uhid_fd < 0) return;
     if (dev_created) {
@@ -202,6 +228,7 @@ static int create_device(void) {
         return -1;
     }
     dev_created = 1;
+    wait_for_start();
     fprintf(stderr, "[uinput_proto] registered %s (VID=0x%04X PID=0x%04X BUS=0x%04X DESC_LEN=%d)\n",
             parsed_name, parsed_vid, parsed_pid, parsed_bus, parsed_desc_len);
     printf("{\"event\":\"registered\"}\n");
@@ -258,6 +285,13 @@ static int is_software_input(const char *event_name) {
     snprintf(link, sizeof(link), "/sys/class/input/%s/device", event_name);
     if (!realpath(link, real)) return 0;
     return strstr(real, "/devices/virtual/") != NULL && strstr(real, "/misc/uhid/") == NULL;
+}
+
+static int is_uhid_input(const char *event_name) {
+    char link[PATH_MAX], real[PATH_MAX];
+    snprintf(link, sizeof(link), "/sys/class/input/%s/device", event_name);
+    if (!realpath(link, real)) return 0;
+    return strstr(real, "/misc/uhid/") != NULL;
 }
 
 static int is_own_device(int fd) {
@@ -454,7 +488,10 @@ static void handle_evdev_rumble(const char *line) {
     effect.id = (int16_t)evdev_ff_id; /* -1 uploads a new effect, otherwise updates it */
     effect.u.rumble.strong_magnitude = (uint16_t)strong;
     effect.u.rumble.weak_magnitude = (uint16_t)weak;
-    effect.replay.length = 5000; /* the app stops it earlier; this is only a safety net */
+    /* 0 = play until stopped. A fixed length (2.1.0 used 5 s) cut long rumbles off, because
+     * the app only sends a new command when the strength changes. The app's own watchdog,
+     * and evdev_close on exit, still stop the motors. */
+    effect.replay.length = 0;
     if (ioctl(evdev_fd, EVIOCSFF, &effect) < 0) {
         static int reported = 0;
         if (!reported++) {
@@ -479,6 +516,10 @@ static int hide_one(int fd, const char *path, int ff, void *arg) {
     struct input_id id;
     if (hidden_count >= MAX_HIDDEN || ioctl(fd, EVIOCGID, &id) < 0) return 0;
     if (id.vendor != t->vid || id.product != t->pid) return 0;
+    /* Only the USB pad the app reads is hidden. A Bluetooth pad of the same model is a
+     * different controller (uhid, under /misc/uhid/) and must stay usable. */
+    const char *slash = strrchr(path, '/');
+    if (slash && is_uhid_input(slash + 1)) return 0;
     int keep = dup(fd);
     if (keep < 0) return 0;
     if (ioctl(keep, EVIOCGRAB, 1) == 0) {

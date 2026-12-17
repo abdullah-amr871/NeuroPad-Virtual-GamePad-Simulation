@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -103,6 +104,7 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
     val adb by BridgeState.adb.collectAsStateWithLifecycle()
     val connectedPad by BridgeState.usbDeviceName.collectAsStateWithLifecycle()
     val rumble by BridgeState.rumble.collectAsStateWithLifecycle()
+    val padRumble by BridgeState.padRumble.collectAsStateWithLifecycle()
 
     TwoPane(first = {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -203,6 +205,19 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
                 }
             },
         ) {
+            if (padRumble == false) {
+                // Bluetooth pads whose Android driver has no rumble (GameSir G8 and others in
+                // Bluetooth mode), or USB pads in a mode without a rumble endpoint.
+                Text(
+                    "This controller cannot rumble over this connection on Android. " +
+                        "Connect it with a USB cable for rumble, or let the phone vibrate instead.",
+                    color = Np.Amber, fontSize = 13.sp,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Rumble on the phone too", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Switch(checked = vm.phoneRumble, onCheckedChange = vm::updatePhoneRumble)
+                }
+            }
             Meter("Heavy motor (left)", rumble.left)
             Meter("Light motor (right)", rumble.right)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

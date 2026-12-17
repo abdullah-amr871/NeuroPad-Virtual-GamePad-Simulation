@@ -29,10 +29,10 @@ concurrency:
 
 env:
   TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
-  # SHA-256 of the certificate every NeuroPad release has been signed with. A build signed with
+  # SHA-256 of the NeuroPad release certificate (new key from 2.1.2 on; 2.0.x and 2.1.0-2.1.1 used other keys). A build signed with
   # anything else (for example the debug key, when a secret is missing) is never uploaded,
   # because Android would refuse it as an update.
-  RELEASE_CERT_SHA256: ac0de3fcf84844d937a70ce1634f2e0e3ce629f976fdce5081522870fd29a865
+  RELEASE_CERT_SHA256: ffae60ae87d9ca5b3653bd4a15714eb8c6744c45374d8e4c37176a4fb385d35e
 
 jobs:
   release:
