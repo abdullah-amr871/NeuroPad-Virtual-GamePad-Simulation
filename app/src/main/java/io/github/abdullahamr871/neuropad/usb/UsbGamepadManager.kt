@@ -410,6 +410,12 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
             return NAME_HINTS.any { it in product } || "xbox" in maker
         }
 
+        /** Vendors whose pads usually have an XInput (Xbox) mode, so a pad of theirs without one is in another mode. */
+        fun hasXInputMode(dev: UsbDevice): Boolean = dev.vendorId in KNOWN_VENDORS
+
+        const val VENDOR_NINTENDO = 0x057E
+        const val PID_SWITCH_PRO = 0x2009
+
         /** True when the device has the XInput interface that [XInputParser] understands. */
         fun hasXInputInterface(dev: UsbDevice): Boolean = (0 until dev.interfaceCount).any { i ->
             val intf = dev.getInterface(i)

@@ -103,6 +103,8 @@ object Diagnostics {
         appendLine("Layout: ${settings.layoutMode.label}")
         appendLine("Access: ${settings.accessMode.label}, port ${settings.adbPort}")
         appendLine("Driver version: ${BridgeState.daemonVersion.value ?: "unknown / not running"}")
+        appendLine("Input path: ${BridgeState.inputPath.value ?: "not running"}, pad rumble: ${BridgeState.padRumble.value ?: "unknown"}")
+        BridgeState.rumbleTest.value?.let { appendLine("Last rumble test: $it") }
         appendLine("Rumble gain: ${settings.rumbleGain}, guard: ${settings.rumbleTimeoutMs} ms, fallback: ${settings.phoneVibrationFallback}, phone rumble: ${settings.phoneRumble}")
         appendLine()
 
@@ -133,7 +135,14 @@ object Diagnostics {
                     "echo hid_microsoft=\$([ -d /sys/module/hid_microsoft ] && echo yes || echo no); " +
                     "ls -l ${DaemonInstaller.PATH} 2>&1; " +
                     "for d in /sys/bus/hid/devices/*; do echo \"\$d -> \$(basename \$(readlink \$d/driver 2>/dev/null) 2>/dev/null)\"; done; " +
-                    "tail -n 15 /data/local/tmp/uhid_err.log 2>/dev/null",
+                    "tail -n 15 /data/local/tmp/uhid_err.log 2>/dev/null; " +
+                    // For pads with no rumble over Bluetooth / HID: can the shell reach the raw HID
+                    // node, and what does the pad's report descriptor offer (output reports)?
+                    "echo '--- hidraw'; ls -l /dev/hidraw* 2>&1 | head -n 8; " +
+                    "for d in /sys/bus/hid/devices/*; do " +
+                    "n=\$(grep -h HID_NAME \$d/uevent 2>/dev/null); i=\$(grep -h HID_ID \$d/uevent 2>/dev/null); " +
+                    "echo \"\$(basename \$d) \$i \$n\"; " +
+                    "od -An -tx1 -v \$d/report_descriptor 2>/dev/null | tr -s ' \\n' ' ' | cut -c1-600; echo; done",
                 5000,
             )
             appendLine(probe.ifBlank { "(no output)" })

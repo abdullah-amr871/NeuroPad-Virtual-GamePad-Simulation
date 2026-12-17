@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.1.3
+
+Signed with the same key as 2.1.2, so it installs over 2.1.2. From 2.1.1 or older, uninstall first.
+
+### Fixed
+
+- **Controllers in a mode NeuroPad cannot read** (no XInput mode, and not listed by Android as a
+  gamepad, as reported for the GameSir X5 Lite) were read as XInput anyway, so no input worked.
+  NeuroPad now says the controller is in a mode it cannot read and how to switch it, or asks for
+  the diagnostics report.
+- **GameSir G8 Plus (MFi) and other pads left in Android / HID mode** on a cable now get the right
+  advice on the Home tab: switch to XInput mode for rumble (2.1.2 said to use a USB cable).
+- **Nintendo Switch Pro Controller** on a phone without a Switch controller driver: NeuroPad now
+  explains this instead of failing.
+
+### Added
+
+- The rumble test result is shown under the test buttons: sent, not possible over this
+  connection, or refused by the controller.
+- The diagnostics report shows which input path is used, the HID devices with their report
+  descriptors and the permissions of their raw HID nodes, to help add controllers and Bluetooth rumble.
+- README: the controller list is split into confirmed, should work over USB, input only (no
+  rumble motors) and Bluetooth; the original G8 Galileo and the X5 Lite are listed as input only.
+  New FAQ entries for XInput mode, tablets and Android updates.
+
 ## 2.1.2
 
 **New signing key.** The keys that signed earlier releases are no longer available, so 2.1.2

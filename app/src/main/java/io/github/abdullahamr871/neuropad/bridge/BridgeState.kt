@@ -55,6 +55,12 @@ object BridgeState {
     val daemonVersion = MutableStateFlow<String?>(null)
     /** Whether the bridged pad can rumble through its connection; null while unknown. */
     val padRumble = MutableStateFlow<Boolean?>(null)
+    /** Why the bridged pad cannot rumble and what to do, when the app knows better than the generic note. */
+    val padNote = MutableStateFlow<String?>(null)
+    /** Result of the last rumble test, shown under the test buttons. */
+    val rumbleTest = MutableStateFlow<String?>(null)
+    /** "USB (XInput)" or "Android input (Bluetooth / HID)", for diagnostics. */
+    val inputPath = MutableStateFlow<String?>(null)
 
     private const val MAX_LOG_LINES = 300
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
@@ -72,5 +78,8 @@ object BridgeState {
         counters.value = BridgeCounters()
         daemonVersion.value = null
         padRumble.value = null
+        padNote.value = null
+        rumbleTest.value = null
+        inputPath.value = null
     }
 }
