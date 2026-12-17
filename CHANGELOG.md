@@ -18,8 +18,8 @@ to pair Wireless debugging again. Later updates install over 2.1.2 normally.
 
 ### Fixed
 
-- **Bluetooth rumble stopped after 5 seconds** of steady rumble. It now plays until the game
-  stops it.
+- **Bluetooth rumble was capped at 5 seconds** by the driver, whatever the stuck-rumble guard in
+  Settings said. It now follows that setting, as USB rumble does.
 - **A second controller of the same model was hidden** while the first one was bridged over USB.
   Only the USB controller is hidden now.
 - **Rumble on Android 7.0 and 7.1** when a phone refuses the usual USB transfer: the fallback
