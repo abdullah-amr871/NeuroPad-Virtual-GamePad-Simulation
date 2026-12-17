@@ -99,6 +99,8 @@ class BridgeSession(
     @Volatile private var inputHasRumble = false
     @Volatile private var inputOpenError: String? = null
     private var reportedNoInputRumble = false
+    /** Set when the kernel refused a force-feedback effect (EVIOCSFF); the pipe write alone says nothing. */
+    @Volatile private var inputRumbleFailed = false
 
     // Statistics, published to the UI at most ten times a second.
     private var usbPackets = 0L
@@ -180,7 +182,7 @@ class BridgeSession(
                 step("Opening the gamepad")
                 openInputController()
                 BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
-                if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad)) {
+                if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad) && !inputHasRumble) {
                     // A pad on a cable that is not in XInput mode, such as a GameSir G8+ MFi
                     // left in Android / HID mode: input works, rumble needs XInput mode.
                     BridgeState.padNote.value = "Your controller is connected in Android / HID mode, which has no rumble. " +
@@ -416,7 +418,13 @@ class BridgeSession(
                 }
                 scanLatch.countDown()
             }
-            "evdev_rumble_failed" -> BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
+            "evdev_rumble_failed" -> {
+                // The driver reports this only once, so it is remembered for later tests.
+                inputRumbleFailed = true
+                BridgeState.padRumble.value = false
+                BridgeState.rumbleTest.value = "The controller refused the rumble command. Send the report from Settings > Diagnostics."
+                BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
+            }
             "error" -> {
                 daemonError = friendlyDaemonError(obj.optString("message"))
                 BridgeState.log("Driver", obj.optString("message"))
@@ -600,6 +608,8 @@ class BridgeSession(
         applyRumble(left, right, RumbleSource.TEST)
         BridgeState.log("Rumble", if (lastRumbleWriteOk) "Test sent to the gamepad" else "Test failed: the gamepad did not accept the rumble command")
         BridgeState.rumbleTest.value = when {
+            source == Source.INPUT && inputRumbleFailed ->
+                "The controller refused the rumble command. Send the report from Settings > Diagnostics."
             lastRumbleWriteOk -> "Test sent to the controller. If it did not vibrate, it may have no rumble motors."
             BridgeState.padRumble.value == false -> "Not sent: this controller offers no rumble over this connection."
             else -> "The controller refused the rumble command. Send the report from Settings > Diagnostics."

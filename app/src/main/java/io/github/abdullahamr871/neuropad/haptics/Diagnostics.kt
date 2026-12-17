@@ -142,7 +142,7 @@ object Diagnostics {
                     "for d in /sys/bus/hid/devices/*; do " +
                     "n=\$(grep -h HID_NAME \$d/uevent 2>/dev/null); i=\$(grep -h HID_ID \$d/uevent 2>/dev/null); " +
                     "echo \"\$(basename \$d) \$i \$n\"; " +
-                    "od -An -tx1 -v \$d/report_descriptor 2>/dev/null | tr -s ' \\n' ' ' | cut -c1-600; echo; done",
+                    "od -An -tx1 -v \$d/report_descriptor 2>/dev/null | tr -s ' \\n' ' '; echo; done",
                 5000,
             )
             appendLine(probe.ifBlank { "(no output)" })
