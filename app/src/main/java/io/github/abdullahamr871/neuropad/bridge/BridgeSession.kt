@@ -223,6 +223,7 @@ class BridgeSession(
         val absInfo = IntArray(abs?.length() ?: 0) { abs!!.optInt(it) }
         mapper = EvdevMapper(absInfo, obj.optInt("vid"))
         inputHasRumble = obj.optInt("ff") == 1
+        BridgeState.padRumble.value = inputHasRumble
         val name = obj.optString("name")
         if (obj.optInt("grabbed") != 1) {
             BridgeState.log("Bridge", "Android did not give up $name, so games may see it next to the virtual controller")
@@ -524,7 +525,16 @@ class BridgeSession(
     private fun applyRumble(left: Int, right: Int, source: RumbleSource) {
         lastRumbleWriteOk = writePadRumble(left, right)
         // Vibration that came from the phone in the first place is not played back on it.
-        if (phoneRumbleOn && source != RumbleSource.PHONE_VIBRATION) phoneRumble.set(left, right)
+        if (phoneRumbleOn && source != RumbleSource.PHONE_VIBRATION) {
+            if ((left > 0 || right > 0) && inputVibrationCheckDue() && PhoneRumble.inputDevicesTakeVibration(context)) {
+                // Turned on after the bridge started: Android would bounce this back to the pad.
+                phoneRumbleOn = false
+                phoneRumble.off()
+                BridgeState.log("Haptics", "Rumble on the phone is paused: turn off \"Vibrate input devices\" in Developer options")
+            } else {
+                phoneRumble.set(left, right)
+            }
+        }
         BridgeState.rumble.value = RumbleState(left, right, if (left > 0 || right > 0) source else RumbleSource.NONE)
         synchronized(scheduler) {
             watchdog?.cancel(false)
@@ -538,6 +548,16 @@ class BridgeSession(
                 }, timeout.toLong(), TimeUnit.MILLISECONDS)
             }
         }
+    }
+
+    private var lastInputVibrationCheck = 0L
+
+    /** At most every two seconds: the setting is read from Settings.Global. */
+    private fun inputVibrationCheckDue(): Boolean {
+        val now = System.nanoTime()
+        if (now - lastInputVibrationCheck < 2_000_000_000L) return false
+        lastInputVibrationCheck = now
+        return true
     }
 
     /** Short pulse on the physical motors, independent of any game. */
@@ -591,6 +611,7 @@ class BridgeSession(
     override fun onConnected(device: UsbDevice, name: String) {
         source = Source.USB
         BridgeState.usbDeviceName.value = name
+        BridgeState.padRumble.value = usb.hasRumbleEndpoint
         // Some pads also show up as a HID gamepad that Android reads by itself (a second
         // interface the app does not claim). Every press would then arrive twice.
         write(HidProtocol.evdevHide(device.vendorId, device.productId))
@@ -598,6 +619,7 @@ class BridgeSession(
 
     override fun onDisconnected() {
         BridgeState.usbDeviceName.value = null
+        BridgeState.padRumble.value = null
         BridgeState.rumble.value = RumbleState()
         // Release every button on the virtual pad so nothing stays held down.
         if (registered && !stopping) {

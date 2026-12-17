@@ -53,6 +53,8 @@ object BridgeState {
     val counters = MutableStateFlow(BridgeCounters())
     val log = MutableStateFlow<List<String>>(emptyList())
     val daemonVersion = MutableStateFlow<String?>(null)
+    /** Whether the bridged pad can rumble through its connection; null while unknown. */
+    val padRumble = MutableStateFlow<Boolean?>(null)
 
     private const val MAX_LOG_LINES = 300
     private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
@@ -69,5 +71,6 @@ object BridgeState {
         rumble.value = RumbleState()
         counters.value = BridgeCounters()
         daemonVersion.value = null
+        padRumble.value = null
     }
 }

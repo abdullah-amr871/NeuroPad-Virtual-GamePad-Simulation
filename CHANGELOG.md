@@ -1,5 +1,38 @@
 # Changelog
 
+## 2.1.2
+
+**New signing key.** The keys that signed earlier releases are no longer available, so 2.1.2
+is signed with a new one. Android only installs an update signed with the same key, so if you
+have any earlier NeuroPad installed, **uninstall it first**, then install 2.1.2. You will need
+to pair Wireless debugging again. Later updates install over 2.1.2 normally.
+
+### Added
+
+- **Says when a controller cannot rumble.** Bluetooth controllers whose Android driver offers
+  no rumble (GameSir G8 Plus / G8+ Galileo, Spinbot Arcade and others in Bluetooth mode), and
+  USB pads in a mode without a rumble endpoint, now get a note on the Home tab with a switch for
+  "Rumble on the phone too", instead of only a line in the log
+  ([#17](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues/17),
+  [#23](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues/23)).
+
+### Fixed
+
+- **Bluetooth rumble was capped at 5 seconds** by the driver, whatever the stuck-rumble guard in
+  Settings said. It now follows that setting, as USB rumble does.
+- **A second controller of the same model was hidden** while the first one was bridged over USB.
+  Only the USB controller is hidden now.
+- **Rumble on Android 7.0 and 7.1** when a phone refuses the usual USB transfer: the fallback
+  that 2.0.5 added now works there too.
+- **First inputs could be lost** right after the virtual controller was created. The driver now
+  waits until the kernel has started the device.
+- **Rumble on the phone too** stops when *Vibrate input devices* is switched on while the bridge
+  runs (Android would send that vibration back to the controller).
+- **TV setup from a phone:** a wrong IP address or port no longer hangs, and a port 5555 that did
+  not open is no longer reported as success. The app now checks that it can connect to port 5555.
+- README: the controller list now says which controllers are confirmed, and that rumble over
+  Bluetooth depends on the phone.
+
 ## 2.1.1
 
 ### Fixed

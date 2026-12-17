@@ -62,6 +62,9 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
 
     val isConnected: Boolean get() = synchronized(lock) { connection != null }
 
+    /** True when the connected pad has an OUT endpoint to send rumble to. */
+    val hasRumbleEndpoint: Boolean get() = synchronized(lock) { connection != null && endpointOut != null }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val dev: UsbDevice? = if (Build.VERSION.SDK_INT >= 33) {
@@ -273,7 +276,7 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
                 return true
             }
         }
-        if (Build.VERSION.SDK_INT >= 26 && sendWithRequest(conn, ep, packet)) {
+        if (sendWithRequest(conn, ep, packet)) {
             if (!useRequest) {
                 useRequest = true
                 listener.onMessage("Rumble now sent with USB requests (bulk transfer was refused)")
@@ -288,12 +291,17 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
         return false
     }
 
-    @androidx.annotation.RequiresApi(26)
     private fun sendWithRequest(conn: UsbDeviceConnection, ep: UsbEndpoint, packet: ByteArray): Boolean {
         val request = UsbRequest()
         return try {
             if (!request.initialize(conn, ep)) return false
-            if (!request.queue(ByteBuffer.wrap(packet))) return false
+            // queue(ByteBuffer) is API 26; Android 7.x has only the (buffer, length) form.
+            val queued = if (Build.VERSION.SDK_INT >= 26) {
+                request.queue(ByteBuffer.wrap(packet))
+            } else {
+                @Suppress("DEPRECATION") request.queue(ByteBuffer.wrap(packet), packet.size)
+            }
+            if (!queued) return false
             // Only this request is ever queued on the connection; input is read with bulkTransfer.
             synchronized(conn) { conn.requestWait(WRITE_TIMEOUT_MS.toLong()) } != null
         } catch (_: Exception) {
