@@ -16,6 +16,7 @@ import io.github.abdullahamr871.neuropad.core.XInputParser
 import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
 import io.github.abdullahamr871.neuropad.haptics.PhoneVibrationMirror
 import io.github.abdullahamr871.neuropad.input.InputGamepads
+import io.github.abdullahamr871.neuropad.usb.GameSirVendorRumble
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -99,6 +100,9 @@ class BridgeSession(
     @Volatile private var inputHasRumble = false
     @Volatile private var inputOpenError: String? = null
     private var reportedNoInputRumble = false
+    /** Rumble path for GameSir pads in Android mode on USB; input still comes from Android. */
+    @Volatile private var vendorRumble: GameSirVendorRumble? = null
+    private var vendorRefresh: ScheduledFuture<*>? = null
     /** Set when the kernel refused a force-feedback effect (EVIOCSFF); the pipe write alone says nothing. */
     @Volatile private var inputRumbleFailed = false
 
@@ -182,7 +186,12 @@ class BridgeSession(
                 step("Opening the gamepad")
                 openInputController()
                 BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
-                if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad) && !inputHasRumble) {
+                if (usbPad != null && !inputHasRumble) {
+                    // GameSir pads in Android mode take rumble on a second, vendor HID interface.
+                    vendorRumble = GameSirVendorRumble.open(context, usbPad) { BridgeState.log("Rumble", it) }
+                    if (vendorRumble != null) BridgeState.padRumble.value = true
+                }
+                if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad) && !inputHasRumble && vendorRumble == null) {
                     // A pad on a cable that is not in XInput mode, such as a GameSir G8+ MFi
                     // left in Android / HID mode: input works, rumble needs XInput mode.
                     BridgeState.padNote.value = "Your controller is connected in Android / HID mode, which has no rumble. " +
@@ -555,6 +564,20 @@ class BridgeSession(
     /** Drives the physical motors through whichever path the pad is connected by. */
     private fun writePadRumble(left: Int, right: Int): Boolean {
         if (source != Source.INPUT) return usb.writeRumble(left, right)
+        vendorRumble?.let { v ->
+            // The pad stops the motors after its own timeout (~2 s), so a held rumble is re-sent.
+            synchronized(scheduler) {
+                vendorRefresh?.cancel(false)
+                vendorRefresh = null
+                if ((left > 0 || right > 0) && !scheduler.isShutdown) {
+                    vendorRefresh = scheduler.scheduleWithFixedDelay(
+                        { v.set(left, right) },
+                        GameSirVendorRumble.refreshIntervalMs, GameSirVendorRumble.refreshIntervalMs, TimeUnit.MILLISECONDS,
+                    )
+                }
+            }
+            return v.set(left, right)
+        }
         if (!inputHasRumble) {
             if ((left > 0 || right > 0) && !reportedNoInputRumble) {
                 reportedNoInputRumble = true
@@ -758,6 +781,8 @@ class BridgeSession(
         mirror?.stop()
         mirror = null
         writePadRumble(0, 0)
+        vendorRumble?.close()
+        vendorRumble = null
         phoneRumble.off()
         usb.disconnect()
         usb.unregister()
