@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 2.1.4-beta.1
+
+**Public testing prerelease.** Automated and emulator tests passed using simulated controllers; no physical controller has yet been verified for these changes. Version 2.1.3 remains the stable release. The GameSir G8+/X5s default Android Bluetooth mode still does not support rumble. Switch mode depends on the Android kernel and DS4 mode may be unavailable on newer firmware. Do not downgrade firmware to test. The wired GameSir USB rumble path is experimental.
 
 ### Fixed
 
