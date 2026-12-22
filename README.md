@@ -140,7 +140,7 @@ If `adb` in Termux fails with a linker error, run `pkg upgrade` first.
 | GameSir G8 Plus (MFi), USB | Works, rumble included (Nothing Phone 2, Android 16). Switch it to **XInput mode** by hand; in Android / HID mode it has no rumble |
 | Razer Kishi Ultra, USB | Works (two user reports) |
 | Spinbot Arcade, USB | Works, rumble included (user report) |
-| GameSir G8 Plus / G8+ Galileo, Bluetooth | Input works; **no rumble** (Android exposes none for it over Bluetooth). Use the cable for rumble |
+| GameSir G8 Plus / G8+ Galileo, Bluetooth | Input works; **no rumble** in the default Android mode (yellow light). Use the cable for rumble, or see [GameSir over Bluetooth](#gamesir-over-bluetooth) |
 | Spinbot Arcade, Bluetooth | Input works; **no rumble** over Bluetooth (user report) |
 
 ## Controllers that should work over USB (not confirmed yet)
@@ -166,6 +166,13 @@ These can be used as controllers, but have nothing to rumble. Turn on **Settings
 | 8BitDo Ultimate Mobile | No rumble motors, Bluetooth only |
 
 **Bluetooth controllers** work since 2.1. Pair the controller with the phone as usual, then start the bridge. Rumble reaches a Bluetooth controller only if Android's own driver for it supports rumble (Xbox and PlayStation pads do, most phone-clamp controllers in Bluetooth mode do not); for the others, **Rumble on the phone too** still works. The Home tab says so when your controller cannot rumble over its connection.
+
+### GameSir over Bluetooth
+
+GameSir's default Android mode offers Android no rumble over Bluetooth. Two other modes use a driver that Android has rumble for. **Not confirmed on a real GameSir pad with NeuroPad yet**; if you try one, please tell us in an issue.
+
+- **Switch mode (red light):** needs a recent system. Android's Switch driver only has rumble in kernels built since about June 2026. The triggers become on/off buttons.
+- **DS4 mode (blue light):** only on pads whose firmware still has it. GameSir removed it in G8+ firmware 5.02 and X5s firmware 5.01.
 
 **Not supported yet:** gyro passthrough, two controllers at the same time, and the Nintendo Switch Pro controller on phones whose system has no Switch controller driver (NeuroPad says so when you connect one; wired support without that driver is planned for 2.2).
 

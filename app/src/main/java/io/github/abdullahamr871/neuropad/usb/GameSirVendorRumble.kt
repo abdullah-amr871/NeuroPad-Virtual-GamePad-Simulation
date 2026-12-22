@@ -30,16 +30,27 @@ class GameSirVendorRumble private constructor(
     private val out: UsbEndpoint,
 ) {
     private val lock = Any()
+    private var left = 0
+    private var right = 0
 
     /** 0..255 per motor; 0/0 stops. Returns false if the pad refused the transfer. */
-    fun set(left: Int, right: Int): Boolean {
+    fun set(left: Int, right: Int): Boolean = synchronized(lock) {
+        this.left = left
+        this.right = right
+        send()
+    }
+
+    /** Re-sends a rumble that is still held, before the pad's own timeout stops the motors. */
+    fun refresh() {
+        synchronized(lock) { if (left > 0 || right > 0) send() }
+    }
+
+    private fun send(): Boolean {
         val packet = packet(left, right)
-        return synchronized(lock) {
-            try {
-                connection.bulkTransfer(out, packet, packet.size, TIMEOUT_MS) >= 0
-            } catch (_: Exception) {
-                false
-            }
+        return try {
+            connection.bulkTransfer(out, packet, packet.size, TIMEOUT_MS) >= 0
+        } catch (_: Exception) {
+            false
         }
     }
 

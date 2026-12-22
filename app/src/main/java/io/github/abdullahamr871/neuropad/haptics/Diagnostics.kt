@@ -133,6 +133,7 @@ object Diagnostics {
                     "echo hid_playstation=\$([ -d /sys/module/hid_playstation ] && echo yes || echo no); " +
                     "echo hid_sony=\$([ -d /sys/module/hid_sony ] && echo yes || echo no); " +
                     "echo hid_microsoft=\$([ -d /sys/module/hid_microsoft ] && echo yes || echo no); " +
+                    "echo hid_nintendo=\$([ -d /sys/module/hid_nintendo ] && echo yes || echo no); " +
                     "ls -l ${DaemonInstaller.PATH} 2>&1; " +
                     "for d in /sys/bus/hid/devices/*; do echo \"\$d -> \$(basename \$(readlink \$d/driver 2>/dev/null) 2>/dev/null)\"; done; " +
                     "tail -n 15 /data/local/tmp/uhid_err.log 2>/dev/null; " +

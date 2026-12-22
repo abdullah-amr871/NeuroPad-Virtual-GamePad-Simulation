@@ -15,21 +15,35 @@ import io.github.abdullahamr871.neuropad.core.EmulationProfile
  */
 object InputGamepads {
 
-    data class Pad(val name: String, val vendorId: Int, val productId: Int)
+    /** @param deviceId Android's id for it, valid until the pad disconnects. */
+    data class Pad(val name: String, val vendorId: Int, val productId: Int, val deviceId: Int = -1)
 
-    fun list(context: Context): List<Pad> {
-        val bridgeRunning = BridgeState.status.value.isActive
+    /**
+     * @param excludeVirtual leaves out NeuroPad's own controller. Pass false only before it is
+     * registered: a real pad with the same name and ids would be left out with it.
+     */
+    fun list(context: Context, excludeVirtual: Boolean = BridgeState.status.value.isActive): List<Pad> {
         val manager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager ?: return emptyList()
         return manager.inputDeviceIds.toList().mapNotNull { id ->
             val device = InputDevice.getDevice(id) ?: return@mapNotNull null
             if (device.isVirtual || !isGamepad(device)) return@mapNotNull null
             if (Build.VERSION.SDK_INT >= 29 && !device.isExternal) return@mapNotNull null
-            if (bridgeRunning && isOurVirtualController(device)) return@mapNotNull null
-            Pad(device.name ?: "Gamepad", device.vendorId, device.productId)
+            if (excludeVirtual && isOurVirtualController(device)) return@mapNotNull null
+            Pad(device.name ?: "Gamepad", device.vendorId, device.productId, id)
         }
     }
 
     fun first(context: Context): Pad? = list(context).firstOrNull()
+
+    /**
+     * The pad the driver opened, looked up among the [pads] seen before the virtual controller
+     * existed. The ids come from the kernel in both places; the name decides between two pads
+     * of the same model line.
+     */
+    fun match(pads: List<Pad>, name: String, vendorId: Int, productId: Int): Pad? {
+        val same = pads.filter { it.vendorId == vendorId && it.productId == productId }
+        return same.firstOrNull { it.name == name } ?: same.firstOrNull()
+    }
 
     private fun isGamepad(device: InputDevice): Boolean {
         val sources = device.sources

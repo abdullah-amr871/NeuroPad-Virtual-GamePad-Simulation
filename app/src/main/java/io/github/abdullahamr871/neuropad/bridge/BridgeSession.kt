@@ -3,16 +3,19 @@ package io.github.abdullahamr871.neuropad.bridge
 import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.util.Log
+import android.view.InputDevice
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.core.ButtonLayout
 import io.github.abdullahamr871.neuropad.core.EmulationProfile
 import io.github.abdullahamr871.neuropad.core.EvdevMapper
 import io.github.abdullahamr871.neuropad.core.HapticSplitter
 import io.github.abdullahamr871.neuropad.core.HidProtocol
+import io.github.abdullahamr871.neuropad.core.PadAdvice
 import io.github.abdullahamr871.neuropad.core.PadState
 import io.github.abdullahamr871.neuropad.core.ReportBuilder
 import io.github.abdullahamr871.neuropad.core.RumbleParser
 import io.github.abdullahamr871.neuropad.core.XInputParser
+import io.github.abdullahamr871.neuropad.haptics.AndroidPadRumble
 import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
 import io.github.abdullahamr871.neuropad.haptics.PhoneVibrationMirror
 import io.github.abdullahamr871.neuropad.input.InputGamepads
@@ -97,13 +100,19 @@ class BridgeSession(
     @Volatile private var scanLatch = CountDownLatch(1)
     @Volatile private var openLatch = CountDownLatch(1)
     @Volatile private var mapper: EvdevMapper? = null
-    @Volatile private var inputHasRumble = false
+    /** Gamepads Android listed before the virtual controller existed. */
+    @Volatile private var physicalPads = emptyList<InputGamepads.Pad>()
+    /** The driver can rumble the pad itself; in practice only with root, see [AndroidPadRumble]. */
+    @Volatile private var driverRumble = false
+    /** Rumble through Android's own vibrator for the pad, the path that works without root. */
+    @Volatile private var androidRumble: AndroidPadRumble? = null
+    private val inputHasRumble get() = driverRumble || androidRumble != null
     @Volatile private var inputOpenError: String? = null
     private var reportedNoInputRumble = false
     /** Rumble path for GameSir pads in Android mode on USB; input still comes from Android. */
     @Volatile private var vendorRumble: GameSirVendorRumble? = null
-    private var vendorRefresh: ScheduledFuture<*>? = null
-    /** Set when the kernel refused a force-feedback effect (EVIOCSFF); the pipe write alone says nothing. */
+    private var padRefresh: ScheduledFuture<*>? = null
+    /** Set when the kernel refused a force-feedback effect; the pipe write alone says nothing. */
     @Volatile private var inputRumbleFailed = false
 
     // Statistics, published to the UI at most ten times a second.
@@ -155,6 +164,8 @@ class BridgeSession(
         if (!greeted && exitedEarly) throw IllegalStateException(explainSilentExit())
         if (!greeted) BridgeState.log("Bridge", "Driver sent no greeting, assuming a 1.0 driver")
 
+        // Taken now, while NeuroPad's own controller cannot be mistaken for a real pad.
+        physicalPads = InputGamepads.list(context, excludeVirtual = false)
         step("Creating ${profile.shortLabel} controller")
         write(HidProtocol.register(profile, VIRTUAL_UNIQ))
         val confirmed = registeredLatch.await(if (greeted) 3000 else 1200, TimeUnit.MILLISECONDS)
@@ -174,7 +185,7 @@ class BridgeSession(
         // The raw USB path only understands XInput. A USB pad in HID mode that merely has a
         // gamepad-like name goes through /dev/input like a Bluetooth pad, when Android sees it.
         val usbPad = UsbGamepadManager.findCompatible(context)
-        val androidPad = InputGamepads.first(context)
+        val androidPad = physicalPads.firstOrNull() ?: InputGamepads.first(context)
         when {
             usbPad != null && UsbGamepadManager.hasXInputInterface(usbPad) -> {
                 source = Source.USB
@@ -184,13 +195,14 @@ class BridgeSession(
             }
             androidPad != null -> {
                 step("Opening the gamepad")
+                // GameSir pads in Android mode take rumble on a second, vendor HID interface. It
+                // is opened first and once: claiming it can make the pad reconnect to Android
+                // (RamazanKara/nightjar#326), which would end a session that already reads it.
+                vendorRumble = usbPad?.let { dev -> GameSirVendorRumble.open(context, dev) { BridgeState.log("Rumble", it) } }
+                if (vendorRumble != null) awaitPadAgain()
                 openInputController()
                 BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
-                if (usbPad != null && !inputHasRumble) {
-                    // GameSir pads in Android mode take rumble on a second, vendor HID interface.
-                    vendorRumble = GameSirVendorRumble.open(context, usbPad) { BridgeState.log("Rumble", it) }
-                    if (vendorRumble != null) BridgeState.padRumble.value = true
-                }
+                if (vendorRumble != null) BridgeState.padRumble.value = true
                 if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad) && !inputHasRumble && vendorRumble == null) {
                     // A pad on a cable that is not in XInput mode, such as a GameSir G8+ MFi
                     // left in Android / HID mode: input works, rumble needs XInput mode.
@@ -213,6 +225,21 @@ class BridgeSession(
         BridgeState.log("Bridge", "Virtual ${profile.label} is live")
     }
 
+    /** Gives a pad that reconnects after its vendor interface was claimed time to come back. */
+    private fun awaitPadAgain() {
+        val before = physicalPads
+        Thread.sleep(PAD_RECONNECT_MS)
+        repeat(PAD_RECONNECT_TRIES) {
+            if (stopping) return
+            val now = InputGamepads.list(context)
+            if (now.any { n -> before.any { it.vendorId == n.vendorId && it.productId == n.productId } }) {
+                physicalPads = now
+                return
+            }
+            Thread.sleep(100)
+        }
+    }
+
     /**
      * Asks the driver for the controllers Android sees and reads one of them exclusively.
      * Exclusive access (EVIOCGRAB) also takes the pad away from Android, so games only see
@@ -231,8 +258,11 @@ class BridgeSession(
             )
         }
         // Prefer the controller Android lists first (the one shown on the Home screen).
-        val wanted = InputGamepads.first(context)
-        val pick = found.firstOrNull { wanted != null && it.name == wanted.name && it.vendorId == wanted.vendorId } ?: found.first()
+        val wanted = physicalPads.firstOrNull() ?: InputGamepads.first(context)
+        // The names can differ: Android 12+ merges a DualShock 4 into one device that it calls
+        // "Wireless Controller Touchpad", while the driver sees the gamepad part by itself.
+        val same = found.filter { wanted != null && it.vendorId == wanted.vendorId && it.productId == wanted.productId }
+        val pick = same.firstOrNull { it.name == wanted?.name } ?: same.firstOrNull() ?: found.first()
         BridgeState.log("Bridge", "Found ${found.size} controller(s), using ${pick.name} (${busName(pick.bus)})")
 
         inputOpenError = null
@@ -268,13 +298,35 @@ class BridgeSession(
         val abs = obj.optJSONArray("abs")
         val absInfo = IntArray(abs?.length() ?: 0) { abs!!.optInt(it) }
         mapper = EvdevMapper(absInfo, obj.optInt("vid"))
-        inputHasRumble = obj.optInt("ff") == 1
-        BridgeState.padRumble.value = inputHasRumble
         val name = obj.optString("name")
+        val hasMotors = obj.optInt("ff") == 1
+        // Drivers before 2.1.4 do not say whether they may write; without root they may not.
+        driverRumble = hasMotors && obj.optInt("rw", if (shell.root) 1 else 0) == 1
+        val vid = obj.optInt("vid")
+        val pid = obj.optInt("pid")
+        // Must never be NeuroPad's own controller, which would then rumble itself in a loop: the
+        // first list predates it (a leftover of the last session is gone by now), the second,
+        // for a pad that connected in between, leaves it out.
+        val present = physicalPads.filter { InputDevice.getDevice(it.deviceId) != null }
+        val pad = InputGamepads.match(present, name, vid, pid) ?: InputGamepads.match(InputGamepads.list(context), name, vid, pid)
+        androidRumble = pad?.let { InputDevice.getDevice(it.deviceId) }?.let(AndroidPadRumble::of)
+        BridgeState.padRumble.value = inputHasRumble
+        if (!inputHasRumble) {
+            BridgeState.padNote.value = PadAdvice.noRumble(name, vid, obj.optInt("bus"))
+                ?.also { BridgeState.log("Rumble", it) }
+        }
         if (obj.optInt("grabbed") != 1) {
             BridgeState.log("Bridge", "Android did not give up $name, so games may see it next to the virtual controller")
         }
-        BridgeState.log("Bridge", "Reading $name" + if (inputHasRumble) "" else " (it offers no rumble to Android)")
+        BridgeState.log(
+            "Bridge",
+            "Reading $name, rumble: " + when {
+                driverRumble -> "through the driver"
+                androidRumble != null -> "through Android"
+                hasMotors -> "Android lists no vibrator for it"
+                else -> "it offers none to Android"
+            },
+        )
         openLatch.countDown()
     }
 
@@ -429,10 +481,15 @@ class BridgeSession(
             }
             "evdev_rumble_failed" -> {
                 // The driver reports this only once, so it is remembered for later tests.
-                inputRumbleFailed = true
-                BridgeState.padRumble.value = false
-                BridgeState.rumbleTest.value = "The controller refused the rumble command. Send the report from Settings > Diagnostics."
-                BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
+                driverRumble = false
+                BridgeState.log("Rumble", "The controller refused rumble from the driver: ${obj.optString("message")}")
+                if (androidRumble != null) {
+                    BridgeState.log("Rumble", "Using Android's vibrator for it instead")
+                } else {
+                    inputRumbleFailed = true
+                    BridgeState.padRumble.value = false
+                    BridgeState.rumbleTest.value = "The controller refused the rumble command. Send the report from Settings > Diagnostics."
+                }
             }
             "error" -> {
                 daemonError = friendlyDaemonError(obj.optString("message"))
@@ -566,17 +623,12 @@ class BridgeSession(
         if (source != Source.INPUT) return usb.writeRumble(left, right)
         vendorRumble?.let { v ->
             // The pad stops the motors after its own timeout (~2 s), so a held rumble is re-sent.
-            synchronized(scheduler) {
-                vendorRefresh?.cancel(false)
-                vendorRefresh = null
-                if ((left > 0 || right > 0) && !scheduler.isShutdown) {
-                    vendorRefresh = scheduler.scheduleWithFixedDelay(
-                        { v.set(left, right) },
-                        GameSirVendorRumble.refreshIntervalMs, GameSirVendorRumble.refreshIntervalMs, TimeUnit.MILLISECONDS,
-                    )
-                }
-            }
+            keepRumbling(left, right, GameSirVendorRumble.refreshIntervalMs, v::refresh)
             return v.set(left, right)
+        }
+        if (!driverRumble) androidRumble?.let { a ->
+            keepRumbling(left, right, AndroidPadRumble.REFRESH_MS, a::refresh)
+            return a.set(left, right)
         }
         if (!inputHasRumble) {
             if ((left > 0 || right > 0) && !reportedNoInputRumble) {
@@ -586,6 +638,17 @@ class BridgeSession(
             return false
         }
         return write(HidProtocol.evdevRumble(left, right))
+    }
+
+    /** Repeats [refresh] while a rumble is held, for paths whose rumble ends by itself. */
+    private fun keepRumbling(left: Int, right: Int, everyMs: Long, refresh: () -> Unit) {
+        synchronized(scheduler) {
+            padRefresh?.cancel(false)
+            padRefresh = null
+            if ((left > 0 || right > 0) && !scheduler.isShutdown) {
+                padRefresh = scheduler.scheduleWithFixedDelay({ refresh() }, everyMs, everyMs, TimeUnit.MILLISECONDS)
+            }
+        }
     }
 
     private fun applyRumble(left: Int, right: Int, source: RumbleSource) {
@@ -797,6 +860,9 @@ class BridgeSession(
     }
 
     private companion object {
+        const val PAD_RECONNECT_MS = 700L
+        const val PAD_RECONNECT_TRIES = 25
+
         /** Sent for wire compatibility; the daemon deliberately does not hand it to the kernel. */
         const val VIRTUAL_UNIQ = "aa:bb:cc:dd:ee:ff"
         const val UHID_OUTPUT_REPORT = 1
