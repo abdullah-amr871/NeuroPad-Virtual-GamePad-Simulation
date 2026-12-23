@@ -16,6 +16,23 @@ val keystoreProps = Properties().apply {
     if (keystorePropsFile.isFile) keystorePropsFile.inputStream().use { load(it) }
 }
 
+// Robolectric needs Android's own classes to render the screens. Left alone, it downloads them from
+// Maven Central in the middle of the tests, with no retry and outside Gradle's cache, so a single
+// refused download fails the build. Gradle fetches them here instead, and the tests run offline.
+// These are the files Robolectric 4.14.1 asks for: Android 14 for the tests (@Config sdk 34) and
+// 15, its newest, for resources. When Robolectric is updated, a missing one fails the tests with
+// the file name it wants.
+val robolectricAndroid = listOf("14-robolectric-10818077-i7", "15-robolectric-12650502-i7").map {
+    // One configuration each: in a shared one Gradle would keep only the newer version.
+    configurations.detachedConfiguration(dependencies.create("org.robolectric:android-all-instrumented:$it"))
+        .apply { isTransitive = false }
+}
+val robolectricAndroidDir = layout.buildDirectory.dir("robolectric-android")
+val prepareRobolectricAndroid by tasks.registering(Sync::class) {
+    from(robolectricAndroid)
+    into(robolectricAndroidDir)
+}
+
 android {
     namespace = "io.github.abdullahamr871.neuropad"
     compileSdk = 35
@@ -84,6 +101,9 @@ android {
                 it.systemProperty("neuropad.screenshots", screenshots.toString())
                 it.systemProperty("roborazzi.test.record", screenshots.toString())
                 it.maxHeapSize = "2g"
+                it.dependsOn(prepareRobolectricAndroid)
+                it.systemProperty("robolectric.offline", "true")
+                it.systemProperty("robolectric.dependency.dir", robolectricAndroidDir.get().asFile.path)
             }
         }
     }
