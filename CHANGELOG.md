@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.1.4-beta.1
+
+**Public testing prerelease.** Automated and emulator tests passed using simulated controllers; no physical controller has yet been verified for these changes. Version 2.1.3 remains the stable release. The GameSir G8+/X5s default Android Bluetooth mode still does not support rumble. Switch mode depends on the Android kernel and DS4 mode may be unavailable on newer firmware. Do not downgrade firmware to test. The wired GameSir USB rumble path is experimental.
+
+### Fixed
+
+- **Rumble for Bluetooth and USB HID controllers without root.** Android does not let the driver write to
+  a controller's input device, so rumble never arrived, not even on Xbox and PlayStation controllers,
+  while the test said "sent". NeuroPad now rumbles these controllers through Android's own controller
+  vibration. Root mode was not affected.
+- A DualShock 4 is found again by its ids: Android 12 and later list it as "Wireless Controller Touchpad".
+- An Xbox or PlayStation controller with the same ids as the virtual one is no longer skipped at the start.
+
+### Added
+
+- GameSir G8 Plus (MFi) in Android mode on a cable: rumble through the controller's second interface
+  (not confirmed on hardware yet).
+- The Home tab says which mode to try when a GameSir or Switch controller has no rumble over Bluetooth.
+- The diagnostics report shows whether the system has the Switch controller driver.
+
 ## 2.1.3
 
 Signed with the same key as 2.1.2, so it installs over 2.1.2. From 2.1.1 or older, uninstall first.

@@ -50,6 +50,9 @@ jobs:
       - name: Test JSON helpers
         working-directory: daemon
         run: cc -Wall -Wextra -o test_json test_json.c && ./test_json
+      - name: Compile the simulated controller
+        working-directory: daemon
+        run: cc -Wall -Wextra -Werror -o /tmp/fake_pad test/fake_pad.c
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.14.0

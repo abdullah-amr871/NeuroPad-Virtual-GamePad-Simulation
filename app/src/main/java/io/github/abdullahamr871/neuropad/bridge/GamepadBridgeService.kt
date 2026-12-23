@@ -89,7 +89,7 @@ class GamepadBridgeService : Service() {
 
     private fun startSession() {
         if (session != null) return
-        if (UsbGamepadManager.findCompatible(this) == null && InputGamepads.first(this) == null) {
+        if (UsbGamepadManager.findCompatible(this) == null && InputGamepads.list(this, excludeVirtual = false).isEmpty()) {
             // Also covers starts from the Quick Settings tile and automatic reconnects.
             BridgeState.log("Bridge", "Not started: no gamepad is connected")
             settings.bridgeEnabled = false

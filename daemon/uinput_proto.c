@@ -26,8 +26,9 @@
  *     {"event":"set_report","id":N,"reportId":N,"reportType":N,"reportData":[...]}
  *     {"event":"evdev_device","path":"...","name":"...","vid":N,"pid":N,"bus":N,"ff":0|1}
  *     {"event":"evdev_scan_done","count":N}
- *     {"event":"evdev_opened","path":"...","name":"...","vid":N,"pid":N,"bus":N,"grabbed":0|1,"ff":0|1,
- *      "abs":[code,min,max,...],"keys":[code,...]}
+ *     {"event":"evdev_opened","path":"...","name":"...","vid":N,"pid":N,"bus":N,"ff":0|1,"rw":0|1,
+ *      "grabbed":0|1,"abs":[code,min,max,...],"keys":[code,...]}
+ *                                                         rw 0: evdev_rumble cannot work, see handle_evdev_open
  *     {"event":"evdev","e":[type,code,value,...]}         one batch per SYN_REPORT
  *     {"event":"evdev_lost"}                              the controller disconnected
  *     {"event":"evdev_hidden","count":N}
@@ -56,7 +57,7 @@
 
 #include "json_mini.h"
 
-#define NEUROPAD_DAEMON_VERSION "2.1.2"
+#define NEUROPAD_DAEMON_VERSION "2.1.4"
 #define LINE_MAX_LEN 16384
 #define VID_MICROSOFT 0x045E
 #define PID_XBOX_360 0x028E
@@ -259,6 +260,7 @@ static void emit_evdev_error(const char *what) {
 
 static int evdev_fd = -1;
 static int evdev_ff_id = -1;
+static int evdev_writable = 0;
 static int hidden_fds[MAX_HIDDEN];
 static int hidden_count = 0;
 
@@ -417,8 +419,19 @@ static void handle_evdev_open(const char *line) {
         return;
     }
     evdev_close();
+    /*
+     * Playing a force-feedback effect is a write() to the event node. Since Android 10 the
+     * SELinux policy lets the shell user only read /dev/input, so without root the node opens
+     * read-only and evdev_rumble cannot work, even though the pad reports EV_FF and EVIOCSFF
+     * succeeds. "rw":0 tells the app to rumble the pad through Android's own InputDevice
+     * vibrator instead, which keeps working while this program holds the grab.
+     */
+    evdev_writable = 1;
     int fd = open(path, O_RDWR | O_CLOEXEC | O_NONBLOCK);
-    if (fd < 0) fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK); /* no rumble then */
+    if (fd < 0) {
+        evdev_writable = 0;
+        fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+    }
     if (fd < 0) {
         emit_evdev_error("cannot open the controller");
         return;
@@ -442,7 +455,7 @@ static void handle_evdev_open(const char *line) {
 
     printf("{\"event\":\"evdev_opened\",");
     print_identity(fd, path, ff);
-    printf(",\"grabbed\":%d,\"abs\":[", grabbed);
+    printf(",\"rw\":%d,\"grabbed\":%d,\"abs\":[", evdev_writable, grabbed);
     int first = 1;
     for (int a = 0; a <= ABS_MAX; a++) {
         struct input_absinfo info;
@@ -460,7 +473,16 @@ static void handle_evdev_open(const char *line) {
     printf("]}\n");
     print_state_batch();
     fflush(stdout);
-    fprintf(stderr, "[uinput_proto] reading %s (grabbed=%d ff=%d)\n", path, grabbed, ff);
+    fprintf(stderr, "[uinput_proto] reading %s (grabbed=%d ff=%d rw=%d)\n", path, grabbed, ff, evdev_writable);
+}
+
+/* Reported once per controller: a failure repeats for every rumble command. */
+static void emit_rumble_failed(void) {
+    static int reported_fd = -1;
+    if (reported_fd == evdev_fd) return;
+    reported_fd = evdev_fd;
+    printf("{\"event\":\"evdev_rumble_failed\",\"message\":\"%s\"}\n", strerror(errno));
+    fflush(stdout);
 }
 
 static void handle_evdev_rumble(const char *line) {
@@ -493,17 +515,13 @@ static void handle_evdev_rumble(const char *line) {
      * and evdev_close on exit, still stop the motors. */
     effect.replay.length = 0;
     if (ioctl(evdev_fd, EVIOCSFF, &effect) < 0) {
-        static int reported = 0;
-        if (!reported++) {
-            printf("{\"event\":\"evdev_rumble_failed\",\"message\":\"%s\"}\n", strerror(errno));
-            fflush(stdout);
-        }
+        emit_rumble_failed();
         return;
     }
     evdev_ff_id = effect.id;
     play.code = (uint16_t)evdev_ff_id;
     play.value = 1;
-    if (write(evdev_fd, &play, sizeof(play)) < 0) fprintf(stderr, "[uinput_proto] rumble play: %s\n", strerror(errno));
+    if (write(evdev_fd, &play, sizeof(play)) < 0) emit_rumble_failed();
 }
 
 struct hide_target {
