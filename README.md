@@ -140,6 +140,7 @@ If `adb` in Termux fails with a linker error, run `pkg upgrade` first.
 | GameSir G8 Plus (MFi), USB | Works, rumble included (Nothing Phone 2, Android 16). Switch it to **XInput mode** by hand; in Android / HID mode it has no rumble |
 | Razer Kishi Ultra, USB | Works (two user reports) |
 | Spinbot Arcade, USB | Works, rumble included (user report) |
+| GameSir Nova Lite, USB cable or its 2.4 GHz USB dongle | Works in XInput mode, rumble included ([user report](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/discussions/27)). Bluetooth not reported |
 | GameSir G8 Plus / G8+ Galileo, Bluetooth | Input works; **no rumble** in the default Android mode (yellow light). Use the cable for rumble, or see [GameSir over Bluetooth](#gamesir-over-bluetooth) |
 | Spinbot Arcade, Bluetooth | Input works; **no rumble** over Bluetooth (user report) |
 
@@ -181,7 +182,7 @@ GameSir's default Android mode offers Android no rumble over Bluetooth. Two othe
 | Brand | Controllers |
 | :--- | :--- |
 | Microsoft | Xbox 360 wired controller, Xbox One controller, Xbox Series X/S controller, Xbox Elite Series 1 / 2 |
-| GameSir | T4 Pro, T4 Kaleid, Nova Lite, Cyclone 2 |
+| GameSir | T4 Pro, T4 Kaleid, Cyclone 2 |
 | Razer | Wolverine V2 / V2 Chroma / V3 |
 | 8BitDo | Ultimate (wired / 2.4G), Ultimate C, Pro 2, SN30 Pro |
 | Flydigi | Vader 3 / Vader 3 Pro / Vader 4 Pro, Apex 4 |
