@@ -5,8 +5,18 @@ First written 18 Dec 2026, corrected and extended 22 Dec 2026. Issues #17 (G8+ G
 
 **Evidence labels.** *Source*: read in AOSP, kernel or GameSir documentation. *Simulated*: run
 against a real Android kernel or a full Android 14 system with a made-up controller
-(`daemon/test/fake_pad.c`). *User report*: someone else's hardware. **Nothing here has been tested by
-this project on a real GameSir pad over Bluetooth.**
+(`daemon/test/fake_pad.c`). *User report*: someone else's hardware. *Owner report*:
+tested by Abdullah. **No result for a specific GameSir pad and mode over Bluetooth is recorded yet.**
+
+## Hardware test status
+
+| Date | Result | Not stated |
+| :--- | :--- | :--- |
+| 23 Dec 2026 | *Owner report*: the NeuroPad test was completed and it works | Controller, connection and mode, phone, build, and which tests were run |
+
+This is a successful real-world test, but it does not show which cases it covers. It is not evidence that
+every Bluetooth controller rumbles. The checklist in PR #26 and the tests at the end of this note stay
+open until those details are known.
 
 ## Short answer
 
@@ -110,6 +120,8 @@ so nobody should be told to downgrade without knowing that.
 - `sendData` was proposed as the way forward. It must not be called.
 
 ## What is needed from a real pad
+
+For each result, note the controller, connection and mode, phone and Android version, and NeuroPad build.
 
 1. **G8+ or X5s, Bluetooth, Switch mode (red light)**, with a build from this branch: does the Home tab's
    rumble test vibrate the pad? The log says "rumble: through Android" when the system has the driver.
