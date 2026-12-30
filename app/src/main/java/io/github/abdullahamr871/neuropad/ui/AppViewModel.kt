@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.Vibrator
 import android.provider.Settings as SystemSettings
 import android.widget.Toast
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.abdullahamr871.neuropad.BuildConfig
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.adb.AdbDiscovery
 import io.github.abdullahamr871.neuropad.adb.AdbPairingService
@@ -46,6 +48,7 @@ import io.github.abdullahamr871.neuropad.haptics.Check
 import io.github.abdullahamr871.neuropad.haptics.Diagnostics
 import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
 import io.github.abdullahamr871.neuropad.input.InputGamepads
+import io.github.abdullahamr871.neuropad.update.Updates
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -56,6 +59,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+
+/** How the last question to GitHub went. */
+enum class UpdateCheck { NONE, CHECKING, DONE, FAILED }
 
 /** UI state and actions. Everything that touches ADB, root or files runs on Dispatchers.IO. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -182,6 +188,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun say(text: String) {
         messages.tryEmit(text)
+    }
+
+    // ---- Updates -------------------------------------------------------------------------
+
+    var updatesOn by mutableStateOf(settings.updateNotice); private set
+    var updateCheck by mutableStateOf(if (settings.updateCheckedAt > 0) UpdateCheck.DONE else UpdateCheck.NONE); private set
+    private var latestVersion by mutableStateOf(settings.latestVersion)
+    private var updateClosed by mutableStateOf(settings.updateClosed)
+    private var lastTry = 0L
+
+    /** A version newer than this one, or null. */
+    val newVersion: String? get() = latestVersion?.takeIf { Updates.isNewer(it, BuildConfig.VERSION_NAME) }
+
+    /** The same, unless its notice was closed or notices are off. */
+    val updateNotice: String? get() = newVersion?.takeIf { updatesOn && it != updateClosed }
+
+    /** Once a day, when the app is opened. Being offline is no problem worth a message. */
+    fun lookForUpdate() {
+        val sinceCheck = System.currentTimeMillis() - settings.updateCheckedAt
+        val sinceTry = SystemClock.elapsedRealtime() - lastTry
+        if (updatesOn && sinceCheck !in 0 until UPDATE_CHECK_MS && (lastTry == 0L || sinceTry > UPDATE_RETRY_MS)) checkForUpdate()
+    }
+
+    fun checkForUpdate() {
+        if (updateCheck == UpdateCheck.CHECKING) return
+        updateCheck = UpdateCheck.CHECKING
+        lastTry = SystemClock.elapsedRealtime()
+        viewModelScope.launch {
+            try {
+                val version = withContext(Dispatchers.IO) { Updates.latest() }
+                settings.saveUpdateCheck(version, System.currentTimeMillis())
+                latestVersion = version
+                updateCheck = UpdateCheck.DONE
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BridgeState.log("Update", "Could not ask GitHub: ${e.message ?: e.javaClass.simpleName}")
+                updateCheck = UpdateCheck.FAILED
+            }
+        }
+    }
+
+    fun switchUpdates(value: Boolean) {
+        updatesOn = value
+        settings.updateNotice = value
+    }
+
+    fun closeUpdateNotice() {
+        updateClosed = newVersion
+        settings.updateClosed = updateClosed
+    }
+
+    /** Opens the release on GitHub, where the app and what is new in it are. */
+    fun openUpdate() {
+        val version = newVersion ?: return
+        launchFirst(
+            "No browser found. Get NeuroPad $version from GitHub on a phone or computer.",
+            Intent(Intent.ACTION_VIEW, Uri.parse(Updates.page(version))),
+        )
     }
 
     // ---- Lifecycle -----------------------------------------------------------------------
@@ -785,6 +850,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val TAB_CONNECTION = 3
         const val TAB_SUPPORT = 4
 
+        private const val UPDATE_CHECK_MS = 24 * 60 * 60 * 1000L
+        private const val UPDATE_RETRY_MS = 15 * 60 * 1000L
         const val REPO_URL = "https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation"
         const val KOFI_URL = "https://ko-fi.com/abdullahamr871"
         const val PAYPAL_URL = "https://paypal.me/abdullahamr871"

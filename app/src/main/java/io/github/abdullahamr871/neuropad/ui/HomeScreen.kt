@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -28,6 +29,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -87,7 +89,10 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
     }
 
     TwoPane(first = {
-        if (!LocalTwoPane.current) Header { onNavigate(AppViewModel.TAB_SUPPORT) }
+        if (!LocalTwoPane.current) {
+            Header { onNavigate(AppViewModel.TAB_SUPPORT) }
+            if (!on) UpdateNotice(vm)
+        }
         // Sideways the screen is short: the text and the button under the drawing need about 200 dp.
         val artWidth = ((LocalPaneHeight.current - 200.dp) * PAD_ART_RATIO).coerceIn(150.dp, 420.dp)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -124,7 +129,10 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
             rumbleTest?.let { Hint(it) }
         }
     }, second = {
-        if (LocalTwoPane.current) Header { onNavigate(AppViewModel.TAB_SUPPORT) }
+        if (LocalTwoPane.current) {
+            Header { onNavigate(AppViewModel.TAB_SUPPORT) }
+            if (!on) UpdateNotice(vm)
+        }
         // The three steps, in the order they are done.
         Panel {
             StepRow(
@@ -160,6 +168,22 @@ private fun Header(onSupport: () -> Unit) {
         Text("NeuroPad", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         IconButton(onClick = onSupport) {
             Icon(Icons.Rounded.Favorite, contentDescription = "Support NeuroPad", tint = SupportRed)
+        }
+    }
+}
+
+/** Says that a newer version is out, until it is installed or the notice is closed. */
+@Composable
+private fun UpdateNotice(vm: AppViewModel) {
+    val version = vm.updateNotice ?: return
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Np.SurfaceHigh).padding(start = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("NeuroPad $version is out", fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        TextButton(onClick = vm::openUpdate) { Text("Update", color = Np.Cyan, fontWeight = FontWeight.SemiBold) }
+        IconButton(onClick = vm::closeUpdateNotice) {
+            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Np.TextDim, modifier = Modifier.size(20.dp))
         }
     }
 }

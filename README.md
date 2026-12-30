@@ -75,6 +75,7 @@ The full list is in the [changelog](CHANGELOG.md).
 - **Live gamepad test, rumble test and a report** to see what arrives and why something does not.
 - **Follows the gamepad.** NeuroPad turns off when the gamepad disconnects and can turn on by itself when it connects.
 - **Made for the grip.** The app turns sideways while a gamepad is connected, and then uses the whole screen.
+- **Says when there is an update**, on the Play tab and in **Settings > Updates**.
 - **Quick Settings tile** to turn NeuroPad on and off from inside a game.
 
 ## Download
@@ -266,7 +267,7 @@ More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Port 5555 | The app connects to a port that is opened once: by the phone itself through Wireless debugging (Android 11+), or by a computer running `adb tcpip 5555`. | No, open the port again |
 | Root | The driver is started with `su`. | Yes |
 
-Nothing is sent to the internet. The app connects to `127.0.0.1`, the phone's own ADB service. The one exception is **Set up the TV**, which connects to the TV whose address you type in.
+For this, the app connects only to `127.0.0.1`, the phone's own ADB service, and with **Set up the TV** to the TV whose address you type in. The one thing it uses the internet for is to ask GitHub, once a day, whether there is a newer version. That request says nothing about you or your phone, and you can turn it off in **Settings > Updates**.
 
 ## FAQ
 
@@ -301,7 +302,7 @@ Run the PC installer once, or use Wireless debugging so the app can install it.
 Yes, for buttons and sticks. Rumble needs the USB cable unless the phone is rooted; see [Bluetooth gamepads](#bluetooth-gamepads).
 
 **How many people use NeuroPad?**
-Nobody can tell exactly, because the app sends nothing. GitHub counts the downloads of the release files, and a daily job saves that number in the [stats branch](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/tree/stats).
+Nobody can tell exactly, because the app does not report anything. GitHub counts the downloads of the release files, and a daily job saves that number in the [stats branch](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/tree/stats).
 
 **My GameSir G8 Plus (MFi) is found, but it does not rumble.**
 It is probably in Android / HID mode. Switch it to XInput (Xbox) mode by hand with its mode button or key combination, then reconnect it. Since 2.1.3 the app tells you when this is the case.
@@ -319,7 +320,7 @@ Update to 2.1 or newer. Android saw the real controller next to the virtual one;
 Fixed in 2.1. In earlier versions the right stick of the Xbox 360 profile drove the triggers instead.
 
 **Is it safe?**
-The app is open source, needs no account, shows no ads and does not talk to the internet. Android requires the `INTERNET` permission for any network connection, including the ones to the phone's own ADB service and to a TV you set up.
+The app is open source, needs no account and shows no ads. It uses the internet only to ask GitHub whether there is a newer version, which you can turn off. Android requires the `INTERNET` permission for any network connection, including the ones to the phone's own ADB service and to a TV you set up.
 
 ## Build from source
 

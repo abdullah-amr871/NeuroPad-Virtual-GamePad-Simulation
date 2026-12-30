@@ -113,6 +113,31 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit, onNavigate: (Int) -> Un
             }
         }
 
+        val newer = vm.newVersion
+        FoldingPanel(
+            "Updates",
+            summary = when {
+                newer != null -> "$newer is out"
+                vm.updateCheck == UpdateCheck.DONE -> "Up to date"
+                else -> null
+            },
+        ) {
+            when {
+                vm.updateCheck == UpdateCheck.CHECKING -> Hint("Asking GitHub")
+                newer != null -> Hint("NeuroPad $newer is out. You have ${BuildConfig.VERSION_NAME}.")
+                vm.updateCheck == UpdateCheck.FAILED -> Warning("Could not ask GitHub. Check your internet connection, then try again.")
+                vm.updateCheck == UpdateCheck.DONE -> Hint("You have the newest version, ${BuildConfig.VERSION_NAME}.")
+                else -> Hint("You have version ${BuildConfig.VERSION_NAME}.")
+            }
+            if (newer != null) MainButton("Get NeuroPad $newer", onClick = vm::openUpdate)
+            SideButton("Check now", enabled = vm.updateCheck != UpdateCheck.CHECKING, onClick = vm::checkForUpdate)
+            SwitchRow(
+                "Tell me about updates",
+                "Asks GitHub once a day, when you open NeuroPad. It sends nothing about you.",
+                vm.updatesOn, vm::switchUpdates,
+            )
+        }
+
         FoldingPanel("Something not working?") {
             vm.checks.forEach { check ->
                 StatusRow(
