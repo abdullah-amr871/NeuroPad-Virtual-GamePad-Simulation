@@ -65,8 +65,48 @@ fun ConnectionScreen(vm: AppViewModel) {
     var showPairDialog by remember { mutableStateOf(false) }
     var showPortDialog by remember { mutableStateOf(false) }
 
+    val virtualPc by VirtualPc.state.collectAsStateWithLifecycle()
     var otherDevice by rememberSaveable { mutableStateOf(false) }
     val withNotifications = rememberNotificationGate(vm)
+
+    fun step(number: Int, title: String) = if (vm.isTv) title else "$number. $title"
+    // Hidden once port 5555 is connected, so the link moves up one step then.
+    val portConnected = vm.accessMode == AccessMode.PORT_5555 && vm.hasVirtualPc && adb is AdbStatus.Connected && !virtualPc.running
+    val linkPanel: @Composable () -> Unit = {
+        Panel(
+            title = step(if (portConnected) 3 else 4, "Connect"),
+            trailing = {
+                when (val s = adb) {
+                    is AdbStatus.Connected -> Pill("connected, port ${s.port}", Tone.GOOD)
+                    AdbStatus.Connecting -> Pill("connecting", Tone.WARN)
+                    is AdbStatus.Failed -> Pill("failed", Tone.BAD)
+                    AdbStatus.Disconnected -> Pill("not connected", Tone.IDLE)
+                }
+            },
+        ) {
+            (adb as? AdbStatus.Failed)?.let { Text(it.message, color = Np.Red, fontSize = 13.sp) }
+            if (portConnected) {
+                if (!vm.usbDebugging) {
+                    Text(USB_DEBUGGING_OFF, color = Np.Amber, fontSize = 13.sp)
+                    Button(onClick = vm::openDeveloperOptions, modifier = Modifier.fillMaxWidth()) { Text("Turn on USB debugging") }
+                }
+                Hint(PORT_OPEN_TEXT)
+                OutlinedButton(onClick = vm::closePort5555, modifier = Modifier.fillMaxWidth()) { Text("Close port 5555") }
+            } else {
+                if (vm.accessMode == AccessMode.PORT_5555 && vm.hasVirtualPc) {
+                    Hint("The Virtual PC does this by itself. After opening the port with a computer, tap Connect.")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { vm.connectAdb() }, enabled = !virtualPc.running, modifier = Modifier.weight(1f)) { Text("Connect") }
+                    if (vm.accessMode == AccessMode.WIRELESS_DEBUGGING) {
+                        OutlinedButton(onClick = { showPortDialog = true }, modifier = Modifier.weight(1f)) {
+                            Text("Enter port")
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     TwoPane(first = {
         if (!vm.isTv) {
@@ -83,14 +123,10 @@ fun ConnectionScreen(vm: AppViewModel) {
                 "Wireless debugging", "Android 11 or newer. Pair once, no computer needed.",
                 vm.accessMode == AccessMode.WIRELESS_DEBUGGING,
             ) { vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING) }
-            if (vm.hasVirtualPc) {
-                ModeOption(
-                    "Virtual PC", "Android 11 or newer. Opens port 5555 by itself: no computer, cable or root. Wi-Fi is only needed while opening it.",
-                    vm.accessMode == AccessMode.VIRTUAL_PC,
-                ) { vm.selectAccessMode(AccessMode.VIRTUAL_PC) }
-            }
             ModeOption(
-                "PC port 5555", "Any Android version. A computer opens the port after every reboot.",
+                "Port 5555",
+                if (vm.hasVirtualPc) "Works without Wi-Fi. Open the port once after every reboot, on this phone or with a computer."
+                else "Any Android version. A computer opens the port after every reboot.",
                 vm.accessMode == AccessMode.PORT_5555,
             ) { vm.selectAccessMode(AccessMode.PORT_5555) }
             ModeOption(
@@ -98,41 +134,15 @@ fun ConnectionScreen(vm: AppViewModel) {
                 vm.accessMode == AccessMode.ROOT,
             ) { vm.selectAccessMode(AccessMode.ROOT) }
         }
-
-        // The Virtual PC connects by itself, so it needs no Connect button.
-        if (!otherDevice && (vm.accessMode == AccessMode.WIRELESS_DEBUGGING || vm.accessMode == AccessMode.PORT_5555)) {
-            Panel(
-                title = "ADB link",
-                trailing = {
-                    when (val s = adb) {
-                        is AdbStatus.Connected -> Pill("connected, port ${s.port}", Tone.GOOD)
-                        AdbStatus.Connecting -> Pill("connecting", Tone.WARN)
-                        is AdbStatus.Failed -> Pill("failed", Tone.BAD)
-                        AdbStatus.Disconnected -> Pill("not connected", Tone.IDLE)
-                    }
-                },
-            ) {
-                (adb as? AdbStatus.Failed)?.let { Text(it.message, color = Np.Red, fontSize = 13.sp) }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.connectAdb() }, modifier = Modifier.weight(1f)) { Text("Connect") }
-                    if (vm.accessMode == AccessMode.WIRELESS_DEBUGGING) {
-                        OutlinedButton(onClick = { showPortDialog = true }, modifier = Modifier.weight(1f)) {
-                            Text("Enter port")
-                        }
-                    }
-                }
-            }
-        }
-
     }, second = {
         if (otherDevice) TvSetupPanel(vm) else when (vm.accessMode) {
             AccessMode.WIRELESS_DEBUGGING -> {
                 Panel(
-                    title = "Pair with Wireless debugging",
+                    title = step(3, "Pair with Wireless debugging"),
                     trailing = { if (vm.paired) Pill("paired", Tone.GOOD) },
                 ) {
                     if (Build.VERSION.SDK_INT < 30) {
-                        Text("Wireless debugging needs Android 11. Use PC port 5555 or Root on this phone.", color = Np.Amber, fontSize = 13.sp)
+                        Text("Wireless debugging needs Android 11. Use Port 5555 or Root on this phone.", color = Np.Amber, fontSize = 13.sp)
                     }
                     if (!vm.onWifi && !vm.hotspotOffline) {
                         Text(
@@ -145,7 +155,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                         Text(
                             "On a TV the pairing code disappears as soon as you leave the dialog, and TVs show no " +
                                 "notification to type it into. Set the TV up from a phone instead: open NeuroPad on the " +
-                                "phone, Connection > \"A TV or TV box\", then choose PC port 5555 here.",
+                                "phone, Connection > \"A TV or TV box\", then choose Port 5555 here.",
                             color = Np.Amber, fontSize = 13.sp,
                         )
                     }
@@ -173,6 +183,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                     }
                     Hint("If pairing hangs on MIUI / HyperOS, disable battery optimisation for NeuroPad in Settings.")
                 }
+                linkPanel()
                 Panel(title = "No Wi-Fi around?") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -189,21 +200,18 @@ fun ConnectionScreen(vm: AppViewModel) {
                     }
                 }
             }
-            AccessMode.VIRTUAL_PC -> VirtualPcPanel(vm, withNotifications, onTypeCode = { showPairDialog = true })
-            AccessMode.PORT_5555 -> Panel(title = "Set up with a computer") {
-                if (vm.isTv) {
-                    Hint("No computer? Open NeuroPad on your phone: Connection > \"A TV or TV box\" opens port 5555 on this TV over Wi-Fi.")
+            AccessMode.PORT_5555 -> {
+                if (!vm.hasVirtualPc) {
+                    ComputerPanel(vm, step(3, "Set up with a computer"))
+                } else if (!portConnected) {
+                    var withComputer by rememberSaveable { mutableStateOf(false) }
+                    Panel(title = step(3, "Open the port")) {
+                        ModeOption("On this phone", "The Virtual PC does it. No computer, cable or root.", !withComputer) { withComputer = false }
+                        ModeOption("With a computer", "Over a USB cable, with the port activator.", withComputer) { withComputer = true }
+                    }
+                    if (withComputer) ComputerPanel(vm) else VirtualPcPanel(vm, withNotifications, onTypeCode = { showPairDialog = true })
                 }
-                Step(1, "Enable USB debugging and connect the phone to a computer.")
-                Step(2, "Run the one-click installer, or the activator script, on the computer.")
-                Step(3, "Unplug the cable and tap Connect above.")
-                Hint("Android closes port 5555 on every reboot. Run the activator again afterwards; the app itself stays installed.")
-                OutlinedButton(onClick = vm::shareActivatorScript, modifier = Modifier.fillMaxWidth()) {
-                    Text("Share PC activator script")
-                }
-                TextButton(onClick = { vm.openUrl(AppViewModel.REPO_URL + "/releases/latest") }) {
-                    Text("Get the one-click installer")
-                }
+                linkPanel()
             }
             AccessMode.ROOT -> Panel(title = "Root mode") {
                 StatusRow("Superuser access granted", "The driver runs through su. No ADB link is needed.", Tone.GOOD)
@@ -290,46 +298,64 @@ private fun rememberNotificationGate(vm: AppViewModel): (() -> Unit) -> Unit {
     }
 }
 
-private const val DONE_TEXT = "Port 5555 is open and the Virtual PC is off again. It works without Wi-Fi, also after closing NeuroPad, until the phone restarts. " +
+private const val PORT_OPEN_TEXT = "Works without Wi-Fi, also after closing NeuroPad, until the phone restarts. Leave USB debugging on. " +
     "Other devices on your network can see the port, but cannot use it unless you allow them."
+
+private const val USB_DEBUGGING_OFF =
+    "USB debugging is off. Turn it on in Developer options (no cable needed). Without it, Android closes port 5555 when Wi-Fi goes off."
+
+@Composable
+private fun ComputerPanel(vm: AppViewModel, title: String = "Set up with a computer") {
+    Panel(title = title) {
+        if (vm.isTv) {
+            Hint("No computer? Open NeuroPad on your phone: Connection > \"A TV or TV box\" opens port 5555 on this TV over Wi-Fi.")
+        }
+        Step(1, "Enable USB debugging and connect the phone to a computer.")
+        Step(2, "Run the one-click installer, or the activator script, on the computer.")
+        Step(3, "Unplug the cable and tap Connect below.")
+        Hint("Android closes port 5555 on every reboot. Run the activator again afterwards; the app itself stays installed.")
+        OutlinedButton(onClick = vm::shareActivatorScript, modifier = Modifier.fillMaxWidth()) {
+            Text("Share PC activator script")
+        }
+        TextButton(onClick = { vm.openUrl(AppViewModel.REPO_URL + "/releases/latest") }) {
+            Text("Get the one-click installer")
+        }
+    }
+}
 
 /** Opens port 5555 on this phone, in the place of a computer; see [VirtualPc]. */
 @Composable
 private fun VirtualPcPanel(vm: AppViewModel, withNotifications: (() -> Unit) -> Unit, onTypeCode: () -> Unit) {
     val pc by VirtualPc.state.collectAsStateWithLifecycle()
-    val adb by BridgeState.adb.collectAsStateWithLifecycle()
-    val connected = !pc.running && adb is AdbStatus.Connected
     Panel(
         title = "Virtual PC",
         trailing = {
             when {
                 pc.running -> Pill("running", Tone.WARN)
-                connected -> Pill("connected, port 5555", Tone.GOOD)
                 pc.phase == VirtualPc.Phase.FAILED -> Pill("failed", Tone.BAD)
                 else -> Pill("off", Tone.IDLE)
             }
         },
     ) {
         Hint("Opens port 5555 on this phone without a computer or a cable, then switches itself off.")
-        if (!vm.onWifi && !connected) {
-            Text("Connect to Wi-Fi first. It is only needed while the port is being opened.", color = Np.Amber, fontSize = 13.sp)
-        }
-        if (!vm.usbDebugging) {
-            Text(
-                "USB debugging is off. Turn it on in Developer options (no cable needed). Without it, Android closes port 5555 when Wi-Fi goes off.",
-                color = Np.Amber, fontSize = 13.sp,
-            )
-            if (connected) OutlinedButton(onClick = vm::openDeveloperOptions, modifier = Modifier.fillMaxWidth()) { Text("Developer options") }
-        }
-        if (connected) {
-            Hint(DONE_TEXT)
+        val need = if (pc.running) VirtualPc.Need.NOTHING else vm.virtualPcNeed
+        if (need != VirtualPc.Need.NOTHING) {
+            when (need) {
+                VirtualPc.Need.USB_DEBUGGING -> Text(USB_DEBUGGING_OFF, color = Np.Amber, fontSize = 13.sp)
+                VirtualPc.Need.WIFI ->
+                    Text("Connect to Wi-Fi first. It is only needed while the port is being opened.", color = Np.Amber, fontSize = 13.sp)
+                VirtualPc.Need.WIRELESS_DEBUGGING -> {
+                    Text("Wireless debugging is off. Turn it on in Developer options.", color = Np.Amber, fontSize = 13.sp)
+                    if (!vm.paired) Hint("Then open \"Pair device with pairing code\" there and type the code into NeuroPad's notification. The rest runs by itself.")
+                }
+                else -> Unit
+            }
         } else when (pc.phase) {
             VirtualPc.Phase.OFF, VirtualPc.Phase.DONE -> {
-                Step(1, "In Developer options, turn on USB debugging and Wireless debugging. Connect to Wi-Fi for this step.")
-                Step(2, "Tap Start Virtual PC. The first time, Android asks for a pairing code.")
+                Hint(if (vm.paired) "Everything is ready. No code is needed this time." else "Everything is ready. Android asks for a pairing code this first time.")
             }
             VirtualPc.Phase.PAIRING -> {
-                Step(1, "In Developer options, tap the Wireless debugging text, then \"Pair device with pairing code\".")
+                Step(1, "In Developer options, turn on Wireless debugging and tap its text, then \"Pair device with pairing code\".")
                 Step(2, "Leave the code on screen, pull down your notifications, tap Enter pairing code on NeuroPad's and type the six digits. The port is found for you.")
             }
             VirtualPc.Phase.STARTING -> Hint("Starting")
@@ -348,10 +374,15 @@ private fun VirtualPcPanel(vm: AppViewModel, withNotifications: (() -> Unit) -> 
                     TextButton(onClick = onTypeCode) { Text("No notification? Type the code here (split screen)") }
                 }
             }
-            connected ->
-                OutlinedButton(onClick = vm::closePort5555, modifier = Modifier.fillMaxWidth()) { Text("Close port 5555") }
-            // Required: without it the port would be gone again as soon as Wi-Fi is off.
-            !vm.usbDebugging ->
+            need == VirtualPc.Need.WIFI ->
+                Button(onClick = vm::openWifiSettings, modifier = Modifier.fillMaxWidth()) { Text("Connect to Wi-Fi") }
+            need == VirtualPc.Need.WIRELESS_DEBUGGING ->
+                Button(
+                    // Without a pairing, start right away: that puts up the notification for the code.
+                    onClick = { if (vm.paired) vm.openDeveloperOptions() else withNotifications { vm.startVirtualPc() } },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Turn on Wireless debugging") }
+            need == VirtualPc.Need.USB_DEBUGGING ->
                 Button(onClick = vm::openDeveloperOptions, modifier = Modifier.fillMaxWidth()) { Text("Turn on USB debugging") }
             else -> {
                 Button(
@@ -429,7 +460,7 @@ private fun TvSetupPanel(vm: AppViewModel) {
         Step(1, "On the TV: Developer options > Wireless debugging > on (the TV needs Wi-Fi for this).")
         Step(2, "Open \"Pair device with pairing code\" on the TV and leave that dialog open.")
         Step(3, "Type the TV's IP address, both ports and the code here, then tap the button.")
-        Step(4, "On the TV, open NeuroPad, choose PC port 5555 and tap Connect.")
+        Step(4, "On the TV, open NeuroPad, choose Port 5555 and tap Connect.")
         OutlinedTextField(
             value = host,
             onValueChange = { text -> host = text.filter { it.isDigit() || it == '.' }.take(15) },

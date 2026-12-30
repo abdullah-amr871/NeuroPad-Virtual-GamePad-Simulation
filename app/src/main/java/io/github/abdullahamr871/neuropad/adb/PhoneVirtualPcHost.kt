@@ -37,6 +37,10 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
 
     override fun pairingError(): String = AdbPairingService.message.value.ifEmpty { "Pairing was cancelled." }
 
+    override fun forgetPairing() {
+        settings.paired = false
+    }
+
     override fun startSearch() {
         found = 0
         discovery = AdbDiscovery(context, object : AdbDiscovery.Listener {

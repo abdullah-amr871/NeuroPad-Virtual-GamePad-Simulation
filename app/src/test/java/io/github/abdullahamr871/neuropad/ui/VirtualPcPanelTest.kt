@@ -17,6 +17,7 @@ import io.github.abdullahamr871.neuropad.bridge.BridgeState
 import io.github.abdullahamr871.neuropad.bridge.Settings
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -45,7 +46,8 @@ class VirtualPcPanelTest {
     fun afterAFailureThePortCanBeTyped() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         usbDebugging(true)
-        val settings = Settings(app).apply { paired = true; accessMode = AccessMode.VIRTUAL_PC }
+        wirelessDebugging(true)
+        val settings = Settings(app).apply { paired = true; accessMode = AccessMode.PORT_5555 }
         val vm = AppViewModel(app)
         BridgeState.adb.value = AdbStatus.Disconnected
         VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.FAILED, "not found")
@@ -64,10 +66,49 @@ class VirtualPcPanelTest {
         android.provider.Settings.Global.putInt(app.contentResolver, android.provider.Settings.Global.ADB_ENABLED, if (on) 1 else 0)
     }
 
+    private fun wirelessDebugging(on: Boolean) {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        android.provider.Settings.Global.putInt(app.contentResolver, "adb_wifi_enabled", if (on) 1 else 0)
+    }
+
+    @Test
+    fun startAppearsOnceWirelessDebuggingIsOn() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Settings(app).apply { accessMode = AccessMode.PORT_5555; paired = true }
+        BridgeState.adb.value = AdbStatus.Disconnected
+        usbDebugging(true)
+        wirelessDebugging(false)
+        val vm = AppViewModel(app)
+        compose.setContent { NeuroPadTheme { ConnectionScreen(vm) } }
+        compose.onNodeWithText("Turn on Wireless debugging").assertExists()
+        compose.onNodeWithText("Start Virtual PC").assertDoesNotExist()
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        assertTrue("Connect is the last step", top("Connect") > top("Turn on Wireless debugging"))
+
+        wirelessDebugging(true) // no onResume: the switch is watched
+        compose.waitForIdle()
+        compose.onNodeWithText("Start Virtual PC").assertExists()
+        compose.onNodeWithText("Turn on Wireless debugging").assertDoesNotExist()
+    }
+
+    @Test
+    fun onceThePortIsOpenTheVirtualPcIsGone() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Settings(app).accessMode = AccessMode.PORT_5555
+        usbDebugging(true)
+        val vm = AppViewModel(app)
+        VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.DONE)
+        BridgeState.adb.value = AdbStatus.Connected(5555)
+        compose.setContent { NeuroPadTheme { ConnectionScreen(vm) } }
+        compose.onNodeWithText("connected, port 5555").assertExists()
+        compose.onNodeWithText("Close port 5555").assertExists()
+        compose.onNodeWithText("Virtual PC", substring = true, ignoreCase = true).assertDoesNotExist()
+    }
+
     @Test
     fun usbDebuggingIsRequiredBeforeStarting() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        Settings(app).apply { accessMode = AccessMode.VIRTUAL_PC; paired = true }
+        Settings(app).apply { accessMode = AccessMode.PORT_5555; paired = true }
         BridgeState.adb.value = AdbStatus.Disconnected
         usbDebugging(false)
         val vm = AppViewModel(app)
@@ -77,8 +118,9 @@ class VirtualPcPanelTest {
         vm.startVirtualPc()
         assertEquals(VirtualPc.Phase.OFF, VirtualPc.state.value.phase)
 
-        // Back from Developer options with the switch on.
+        // Back from Developer options with both switches on.
         usbDebugging(true)
+        wirelessDebugging(true)
         compose.runOnUiThread { vm.onResume() }
         compose.waitForIdle()
         compose.onNodeWithText("Start Virtual PC").assertExists()

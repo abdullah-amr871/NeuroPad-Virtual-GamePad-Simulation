@@ -2,6 +2,7 @@ package io.github.abdullahamr871.neuropad.adb
 
 import android.content.Context
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
+import io.github.muntashirakon.adb.AdbPairingRequiredException
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
@@ -11,7 +12,7 @@ import java.util.concurrent.TimeoutException
 
 /**
  * Prepares another device (an Android TV, a TV box, a second phone) from this phone, so
- * that NeuroPad on that device can use "PC port 5555" without a computer.
+ * that NeuroPad on that device can use "Port 5555" without a computer.
  *
  * On a TV, Wireless debugging's pairing code disappears as soon as the dialog loses focus,
  * and a TV shows no notification to type it into. Here the code is typed on the phone
@@ -44,6 +45,8 @@ object RemoteAdbSetup {
                 withTimeout(CONNECT_TIMEOUT_S) { manager.connect(address, connectPort) }
             } catch (_: TimeoutException) {
                 return "The $device did not answer at $address:$connectPort. Check the IP address and the port under \"IP address & Port\"."
+            } catch (e: AdbPairingRequiredException) {
+                return if (device == "phone") VirtualPc.NEEDS_PAIRING else "The $device does not know this phone yet. Pair first."
             } catch (e: Exception) {
                 return "Could not connect to $address:$connectPort (${e.message ?: e.javaClass.simpleName}). " +
                     "Use the port shown under \"IP address & Port\" on the $device's Wireless debugging screen."

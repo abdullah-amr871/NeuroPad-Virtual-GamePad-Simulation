@@ -26,22 +26,24 @@ class VirtualPcModeTest {
     }
 
     @Test
-    fun theVirtualPcUsesPort5555() {
-        val settings = Settings(context).apply { wirelessPort = 37000; accessMode = AccessMode.VIRTUAL_PC }
+    fun port5555IgnoresTheWirelessPort() {
+        val settings = Settings(context).apply { wirelessPort = 37000; accessMode = AccessMode.PORT_5555 }
         assertEquals(5555, settings.adbPort)
     }
 
     @Test
     fun anExistingPort5555SetupStaysAsItIs() {
-        context.getSharedPreferences("virtualizer_settings", Context.MODE_PRIVATE).edit().putBoolean("use_port_5555", true).commit()
+        context.getSharedPreferences("virtualizer_settings", Context.MODE_PRIVATE).edit().putBoolean("use_port_5555", true)
+            .putBoolean("use_virtual_pc", true) // written by test builds that had a separate Virtual PC mode
+            .commit()
         assertEquals(AccessMode.PORT_5555, Settings(context).accessMode)
     }
 
     @Test
     fun anUnusedPortIsNotConnectedToByItself() {
-        val settings = Settings(context).apply { accessMode = AccessMode.PORT_5555; paired = true }
+        val settings = Settings(context).apply { accessMode = AccessMode.PORT_5555 }
         assertEquals(false, settings.port5555Accepted)
-        settings.accessMode = AccessMode.VIRTUAL_PC
+        settings.paired = true
         assertEquals(true, settings.port5555Accepted)
         settings.paired = false
         assertEquals(false, settings.port5555Accepted)

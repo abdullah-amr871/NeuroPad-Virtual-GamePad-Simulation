@@ -4,8 +4,13 @@ import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings as SystemSettings
@@ -74,6 +79,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Without USB debugging, Android stops ADB, and with it port 5555, as soon as Wireless debugging ends. */
     var usbDebugging by mutableStateOf(isUsbDebuggingOn()); private set
+    var wirelessDebugging by mutableStateOf(isWirelessDebuggingOn()); private set
+    var port5555Open by mutableStateOf(false); private set
+
+    val virtualPcNeed: VirtualPc.Need get() = VirtualPc.need(usbDebugging, onWifi, wirelessDebugging, port5555Open)
+
+    /** The switches can also change while the app stays open, from quick settings or split screen. */
+    private val debuggingObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = refreshPhoneState()
+    }
+
+    private val wifiObserver = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = changed()
+        override fun onLost(network: Network) = changed()
+        private fun changed() {
+            viewModelScope.launch { refreshPhoneState() }
+        }
+    }
+
+    init {
+        try {
+            context.getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
+                NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiObserver,
+            )
+        } catch (_: Exception) {
+            // Still refreshed whenever the app is opened.
+        }
+        for (key in listOf(SystemSettings.Global.ADB_ENABLED, WIRELESS_DEBUGGING_KEY)) {
+            context.contentResolver.registerContentObserver(SystemSettings.Global.getUriFor(key), false, debuggingObserver)
+        }
+    }
+
+    private fun refreshPhoneState() {
+        onWifi = hasWifi()
+        usbDebugging = isUsbDebuggingOn()
+        wirelessDebugging = isWirelessDebuggingOn()
+        if (accessMode == AccessMode.PORT_5555) {
+            viewModelScope.launch { port5555Open = withContext(Dispatchers.IO) { PhoneVirtualPcHost.portAnswers() } }
+        }
+    }
 
     /** Android TV / Google TV: no notifications to type a pairing code into. */
     val isTv: Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
@@ -108,8 +152,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         refreshUsb()
-        onWifi = hasWifi()
-        usbDebugging = isUsbDebuggingOn()
+        refreshPhoneState()
         paired = settings.paired
         val pm = context.getSystemService(PowerManager::class.java)
         batteryExempt = Build.VERSION.SDK_INT < 23 || pm.isIgnoringBatteryOptimizations(context.packageName)
@@ -135,7 +178,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     withContext(Dispatchers.Main) { connectAdb(settings.wirelessPort, quiet = true) }
                 }
                 // The port outlives the app and needs no Wi-Fi, so pick it up again without asking.
-                if (!connected && idle && accessMode.usesPort5555 && settings.port5555Accepted &&
+                if (!connected && idle && accessMode == AccessMode.PORT_5555 && settings.port5555Accepted &&
                     !VirtualPc.state.value.running && PhoneVirtualPcHost.portAnswers()
                 ) {
                     withContext(Dispatchers.Main) { connectAdb(quiet = true) }
@@ -291,7 +334,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** @return the job that drops the old connection. */
     private fun applyAccessMode(mode: AccessMode): Job {
         if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
-        if (mode != AccessMode.VIRTUAL_PC && VirtualPc.state.value.running) stopVirtualPc()
+        if (mode != AccessMode.PORT_5555 && VirtualPc.state.value.running) stopVirtualPc()
         accessMode = mode
         settings.accessMode = mode
         if (mode != AccessMode.WIRELESS_DEBUGGING) {
@@ -344,7 +387,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         target != PhoneVirtualPcHost.PORT -> e.message ?: e.javaClass.simpleName
                         PhoneVirtualPcHost.portAnswers() ->
                             "Port 5555 is open, but the phone did not accept NeuroPad. If Android asks to allow debugging, tap Allow, then try again."
-                        hasVirtualPc -> "Port 5555 is closed. Run the activator on a computer, or choose Virtual PC to open it without one."
+                        hasVirtualPc -> "Port 5555 is closed. Open it above, on this phone or with a computer."
                         else -> "Port 5555 is closed. Open it from a computer first."
                     }
                 }
@@ -407,7 +450,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Opening the port restarts the phone's ADB service, which would cut a running bridge off.
         if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
-        val oldLinkClosed = applyAccessMode(AccessMode.VIRTUAL_PC)
+        val oldLinkClosed = applyAccessMode(AccessMode.PORT_5555)
         VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.STARTING)
         val host = PhoneVirtualPcHost(context) {
             viewModelScope.launch { startNotificationPairing() }
@@ -424,6 +467,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             withContext(Dispatchers.Main) {
                 paired = settings.paired
+                refreshPhoneState()
                 if (VirtualPc.state.value.phase == VirtualPc.Phase.DONE) say("Port 5555 is open")
             }
         }
@@ -448,9 +492,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun isUsbDebuggingOn(): Boolean = try {
-        android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1
+        SystemSettings.Global.getInt(context.contentResolver, SystemSettings.Global.ADB_ENABLED, 0) == 1
     } catch (_: Exception) {
         true // unknown: do not warn
+    }
+
+    private fun isWirelessDebuggingOn(): Boolean = try {
+        SystemSettings.Global.getInt(context.contentResolver, WIRELESS_DEBUGGING_KEY, 0) == 1
+    } catch (_: Exception) {
+        true // some phones may not let apps read it: do not stand in the way
     }
 
     private fun hasWifi(): Boolean = try {
@@ -469,7 +519,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 RemoteAdbSetup.openPort5555(context, host, pairingPort, code, connectPort)
             }
             busy = null
-            tvSetupMessage = error ?: "Done. On the TV, open NeuroPad, choose \"PC port 5555\" and tap Connect. " +
+            tvSetupMessage = error ?: "Done. On the TV, open NeuroPad, choose \"Port 5555\" and tap Connect. " +
                 "Repeat this after every TV restart."
             say(if (error == null) "Port 5555 is open on the TV" else error)
         }
@@ -486,6 +536,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             say(error ?: "Paired with Wireless debugging")
         }
     }
+
+    fun openWifiSettings() = launchFirst("Connect to Wi-Fi in the system settings.", Intent(SystemSettings.ACTION_WIFI_SETTINGS))
 
     fun openDeveloperOptions() = launchFirst(
         "Open Developer options from the system settings.",
@@ -595,11 +647,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        context.contentResolver.unregisterContentObserver(debuggingObserver)
+        try {
+            context.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiObserver)
+        } catch (_: Exception) {
+        }
         stopDiscovery()
         super.onCleared()
     }
 
     companion object {
+        private const val WIRELESS_DEBUGGING_KEY = "adb_wifi_enabled"
         const val TAB_HOME = 0
         const val TAB_CONTROLLER = 1
         const val TAB_CONNECTION = 2

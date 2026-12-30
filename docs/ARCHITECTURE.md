@@ -21,7 +21,7 @@ shell in one of three ways and runs the driver there:
 | Mode | Transport | Class |
 | :--- | :--- | :--- |
 | Wireless debugging | ADB over TLS to `127.0.0.1:<random port>`, found through mDNS, paired with a six digit code | `AdbConnectionManager`, `AdbDiscovery`, `AdbPairingService` |
-| PC port 5555 | ADB to `127.0.0.1:5555` after `adb tcpip 5555` from a computer | `AdbConnectionManager` |
+| Port 5555 | ADB to `127.0.0.1:5555` after `tcpip:5555` from a computer, or from the app itself through Wireless debugging | `AdbConnectionManager` |
 | Root | `su` | `Shell` |
 
 `Shell` hides the difference. `DaemonInstaller` makes sure `/data/local/tmp/uinput_proto`

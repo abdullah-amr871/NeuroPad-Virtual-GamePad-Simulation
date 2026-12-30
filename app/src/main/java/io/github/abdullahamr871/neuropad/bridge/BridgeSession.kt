@@ -316,10 +316,8 @@ class BridgeSession(
             val reason = e.message ?: e.javaClass.simpleName
             BridgeState.adb.value = AdbStatus.Failed(reason)
             throw IllegalStateException(
-                if (settings.accessMode == AccessMode.VIRTUAL_PC) {
-                    "ADB port 5555 is closed ($reason). Open Connection and tap Start Virtual PC."
-                } else if (settings.accessMode == AccessMode.PORT_5555) {
-                    "ADB port 5555 is closed ($reason). Run the port activator from your computer again."
+                if (settings.accessMode == AccessMode.PORT_5555) {
+                    "ADB port 5555 is closed ($reason). Open it again in the Connection tab."
                 } else {
                     "Could not reach Wireless debugging on port $port ($reason). Check that it is on and paired."
                 },

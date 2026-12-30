@@ -92,7 +92,7 @@ Works with **XInput (Xbox-mode) USB gamepads** and, since 2.1, with **Bluetooth 
 
 Android closes the ADB port when the phone reboots. Afterwards, connect it again and run `Activate_Port_5555.bat` (or `activate_port_5555.sh`). Nothing is reinstalled.
 
-**No computer at hand (Android 11+)?** In the app, choose **Connection > Virtual PC** and tap **Start Virtual PC**. With USB debugging, Wi-Fi and Wireless debugging on, NeuroPad opens port 5555 on its own phone and then stops. The first time, Android asks for a pairing code. The port then keeps working without Wi-Fi, also after closing the app, until the next reboot. Leave USB debugging on: without it Android closes the port when Wi-Fi goes off. This is new and has been tried on one phone so far.
+**No computer at hand (Android 11+)?** In the app, choose **Connection > Port 5555 > On this phone**. NeuroPad asks for USB debugging, Wi-Fi and Wireless debugging one after the other, and shows a notification for the pairing code the first time. It then opens port 5555 on its own phone and switches this "Virtual PC" off. The port then keeps working without Wi-Fi, also after closing the app, until the next reboot. Leave USB debugging on: without it Android closes the port when Wi-Fi goes off. This is new and has been tried on one phone so far.
 
 ### Option B: on the phone only (Android 11+)
 
@@ -116,7 +116,7 @@ On a TV the Wireless debugging pairing code disappears as soon as you leave the 
 2. On the TV, in **Settings > Device Preferences > About**, click **Build** seven times. The TV must be on **Wi-Fi**: Android switches Wireless debugging straight back off on Ethernet only (the cable can stay plugged in).
 3. On the TV, open **Developer options > Wireless debugging**, turn it on and open **Pair device with pairing code**. Leave that dialog open.
 4. On the phone, open NeuroPad > **Connection > A TV or TV box**. Enter the TV's IP address, the pairing port and code, and the port shown under **IP address & Port**, then tap **Pair and open port 5555**.
-5. On the TV, open NeuroPad, choose **PC port 5555** in the Connection tab and tap **Connect**. Connect the gamepad and press the power button.
+5. On the TV, open NeuroPad, choose **Port 5555** in the Connection tab and tap **Connect**. Connect the gamepad and press the power button.
 
 Port 5555 closes when the TV restarts; repeat step 4 (the pairing is remembered, so the pairing fields can stay empty). Older TVs that have a **Network debugging** (or **ADB debugging**) switch can use that instead.
 
@@ -186,7 +186,7 @@ These can be used as controllers, but have nothing to rumble. Turn on **Settings
 
 Tried NeuroPad with another controller? Tell us in [Discussions](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/discussions) so it can be added here.
 
-> **Status of 2.0:** version 2.0 is a full rewrite. It has been run on one phone so far (Nothing Phone 2, Android 16, PC port 5555 mode) with the GameSir G8 Plus (MFi). Other phones, the Wireless debugging setup and root mode have not been tried on hardware yet. If something does not work for you, please [open an issue](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues) and attach the report from **Settings > Diagnostics > Share report**. [Version 1.0](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v1.0.0) stays available.
+> **Status of 2.0:** version 2.0 is a full rewrite. It has been run on one phone so far (Nothing Phone 2, Android 16, Port 5555 mode) with the GameSir G8 Plus (MFi). Other phones, the Wireless debugging setup and root mode have not been tried on hardware yet. If something does not work for you, please [open an issue](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues) and attach the report from **Settings > Diagnostics > Share report**. [Version 1.0](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v1.0.0) stays available.
 
 Tried another controller? An issue that says whether buttons and rumble worked helps the list grow.
 
@@ -225,8 +225,7 @@ More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Mode | What happens | Survives a reboot |
 | :--- | :--- | :---: |
 | Wireless debugging | The app pairs with the phone's ADB service like a computer would, over `127.0.0.1`. | Yes, when Wireless debugging is on |
-| Virtual PC | Android 11+. The app opens port 5555 on its own phone through Wireless debugging, then connects to it. | No, start the Virtual PC again |
-| PC port 5555 | A computer runs `adb tcpip 5555` once; the app connects to that port. | No, run the activator again |
+| Port 5555 | The app connects to a port that is opened once: by the phone itself through Wireless debugging (Android 11+), or by a computer running `adb tcpip 5555`. | No, open the port again |
 | Root | The driver is started with `su`. | Yes |
 
 Nothing is sent off the device. The only network connections the app makes are to `127.0.0.1`.
@@ -254,7 +253,7 @@ Android passes the buttons of most USB gamepads to games, but not rumble. NeuroP
 No. Root is optional.
 
 **I rebooted the phone and the bridge does not start.**
-In *Virtual PC* mode, tap Start Virtual PC in the Connection tab. In *PC port 5555* mode, run the port activator from the computer again. In *Wireless debugging* mode, switch Wireless debugging back on (Android turns it off when Wi-Fi drops); the app reconnects by itself.
+In *Port 5555* mode, open the port again in the Connection tab, on the phone or with the port activator on a computer. In *Wireless debugging* mode, switch Wireless debugging back on (Android turns it off when Wi-Fi drops); the app reconnects by itself.
 
 **The gamepad works but there is no rumble in my game.**
 Tap the test buttons on the Home tab first. If the pad vibrates, the hardware path is fine: try another controller profile, and check **Settings > Diagnostics** to see whether rumble commands arrive at all. Some games simply have no controller rumble; for those, keep *Mirror phone vibration* on.
@@ -281,7 +280,7 @@ Yes, since 2.1. Pair the controller in Android's Bluetooth settings, then start 
 It is probably in Android / HID mode. Switch it to XInput (Xbox) mode by hand with its mode button or key combination, then reconnect it. Since 2.1.3 the Home tab tells you when this is the case.
 
 **Does it work on tablets (Lenovo Legion Tab, Legion Y700 and others)?**
-Tablets work like phones: they need USB host (OTG) support, and Android 11 or newer for Wireless debugging (or PC port 5555, or root). Tablet reports are welcome.
+Tablets work like phones: they need USB host (OTG) support, and Android 11 or newer for Wireless debugging (or Port 5555, or root). Tablet reports are welcome.
 
 **Can an Android update break NeuroPad?**
 NeuroPad uses standard Android features (Wireless debugging and the shell's access to virtual controllers). An update could restrict them, as with any app of this kind, but none has so far. If it stops connecting after a big update, pair Wireless debugging again.

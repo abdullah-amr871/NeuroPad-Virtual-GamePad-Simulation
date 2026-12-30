@@ -96,9 +96,9 @@ class ScreenshotTest {
     fun connection() = shot("connection") { ConnectionScreen(vm) }
 
     @Test
-    @Config(qualifiers = "w412dp-h1150dp-xhdpi")
+    @Config(qualifiers = "w412dp-h1400dp-xhdpi")
     fun virtualPc() {
-        vm.selectAccessMode(AccessMode.VIRTUAL_PC)
+        vm.selectAccessMode(AccessMode.PORT_5555)
         try {
             Thread.sleep(500) // the old connection is dropped in the background
             BridgeState.adb.value = AdbStatus.Disconnected

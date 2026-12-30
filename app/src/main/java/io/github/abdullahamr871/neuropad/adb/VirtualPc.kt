@@ -3,7 +3,7 @@ package io.github.abdullahamr871.neuropad.adb
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Does on the phone what a computer does for "PC port 5555": connects to the phone's own ADB
+ * Does on the phone what a computer does for "Port 5555": connects to the phone's own ADB
  * service, asks it to open port 5555, checks the port, and goes away again.
  *
  * No USB cable is involved: the way in is Wireless debugging (Android 11+), which the user
@@ -12,6 +12,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class VirtualPc(private val host: Host) {
 
     enum class Phase { OFF, STARTING, PAIRING, SEARCHING, OPENING, CONNECTING, DONE, FAILED }
+
+    /** What the user has to do on the phone before the Virtual PC can start. */
+    enum class Need { USB_DEBUGGING, WIFI, WIRELESS_DEBUGGING, NOTHING }
 
     data class State(val phase: Phase = Phase.OFF, val message: String = "") {
         val running: Boolean get() = phase != Phase.OFF && phase != Phase.DONE && phase != Phase.FAILED
@@ -25,6 +28,8 @@ class VirtualPc(private val host: Host) {
         /** Null while the user is still busy, otherwise whether pairing worked. */
         fun pairingResult(): Boolean?
         fun pairingError(): String
+        /** The phone no longer accepts the pairing it once approved. */
+        fun forgetPairing()
         fun startSearch()
         /** The Wireless debugging port announced since [startSearch], or 0. */
         fun foundPort(): Int
@@ -60,7 +65,7 @@ class VirtualPc(private val host: Host) {
         )
     }
 
-    private suspend fun open(report: (State) -> Unit): String? {
+    private suspend fun open(report: (State) -> Unit, mayPairAgain: Boolean = host.paired): String? {
         if (!host.paired) {
             report(State(Phase.PAIRING))
             host.log("Waiting for the pairing code")
@@ -85,7 +90,11 @@ class VirtualPc(private val host: Host) {
         report(State(Phase.OPENING))
         host.log("$ adb connect localhost:$port")
         host.log("$ adb tcpip 5555")
-        return host.openPort(port)
+        val error = host.openPort(port)
+        if (error != NEEDS_PAIRING || !mayPairAgain) return error
+        host.log("The phone no longer knows NeuroPad, so it needs a new code")
+        host.forgetPairing()
+        return open(report, mayPairAgain = false)
     }
 
     private suspend fun <T : Any> poll(limitMs: Long, check: () -> T?): T? {
@@ -99,6 +108,17 @@ class VirtualPc(private val host: Host) {
     }
 
     companion object {
+        const val NEEDS_PAIRING = "The phone no longer knows NeuroPad. Tap Pair again."
+
+        /** With the port already open, Wi-Fi and Wireless debugging are not needed any more. */
+        fun need(usbDebugging: Boolean, wifi: Boolean, wirelessDebugging: Boolean, portOpen: Boolean): Need = when {
+            // Without it the port would be gone again as soon as Wi-Fi is off.
+            !usbDebugging -> Need.USB_DEBUGGING
+            portOpen || wirelessDebugging -> Need.NOTHING
+            !wifi -> Need.WIFI
+            else -> Need.WIRELESS_DEBUGGING
+        }
+
         const val PAIRING_LIMIT_MS = 5 * 60_000L
         const val ANNOUNCE_LIMIT_MS = 4_000L
         const val POLL_MS = 500L
