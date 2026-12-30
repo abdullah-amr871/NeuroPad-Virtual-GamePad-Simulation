@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
@@ -25,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,9 +45,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.app.NotificationManagerCompat
 import io.github.abdullahamr871.neuropad.adb.AdbPairingService
+import io.github.abdullahamr871.neuropad.adb.PhoneVirtualPcHost
 import io.github.abdullahamr871.neuropad.adb.VirtualPc
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
@@ -318,7 +326,7 @@ private fun VirtualPcPanel(vm: AppViewModel, withNotifications: (() -> Unit) -> 
                 Step(2, "Leave the code on screen, pull down your notifications, tap Enter pairing code on NeuroPad's and type the six digits. The port is found for you.")
             }
             VirtualPc.Phase.STARTING -> Hint("Starting")
-            VirtualPc.Phase.SEARCHING -> Hint("Looking for Wireless debugging on this phone")
+            VirtualPc.Phase.SEARCHING -> Hint("Looking for Wireless debugging on this phone. This can take a minute.")
             VirtualPc.Phase.OPENING -> Hint("Opening port 5555")
             VirtualPc.Phase.CONNECTING -> Hint("Connecting. If Android asks to allow debugging, tap Allow.")
             VirtualPc.Phase.FAILED -> Text(pc.message, color = Np.Red, fontSize = 13.sp)
@@ -347,9 +355,53 @@ private fun VirtualPcPanel(vm: AppViewModel, withNotifications: (() -> Unit) -> 
                         OutlinedButton(onClick = { withNotifications { vm.startVirtualPc(pairAgain = true) } }, modifier = Modifier.weight(1f)) { Text("Pair again") }
                     }
                 }
+                if (vm.paired && pc.phase == VirtualPc.Phase.FAILED) {
+                    var port by rememberSaveable { mutableStateOf("") }
+                    Hint("Or type the number after the colon under \"IP address & Port\" on the Wireless debugging screen:")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { NumberField(port, "Port", maxLength = 5) { port = it } }
+                        OutlinedButton(
+                            onClick = { port.toIntOrNull()?.let { vm.startVirtualPc(port = it) } },
+                            enabled = (port.toIntOrNull() ?: 0) in 1024..65535,
+                        ) { Text("Use port") }
+                    }
+                }
             }
         }
+        CommandLog()
     }
+}
+
+/** What the Virtual PC is doing, line by line, since its last start. */
+@Composable
+private fun CommandLog() {
+    val log by BridgeState.log.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val lines = remember(log) { virtualPcLines(log) }
+    if (lines.isEmpty()) return
+    val scroll = rememberScrollState()
+    LaunchedEffect(lines.size) { scroll.animateScrollTo(scroll.maxValue) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Command log", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        TextButton(onClick = { clipboard.setText(AnnotatedString(lines.joinToString("\n"))) }) { Text("Copy") }
+    }
+    Text(
+        lines.joinToString("\n"),
+        fontFamily = FontFamily.Monospace,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+        color = Np.TextDim,
+        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(10.dp))
+            .background(Np.Background).verticalScroll(scroll).padding(10.dp),
+    )
+}
+
+internal fun virtualPcLines(log: List<String>): List<String> {
+    val tag = "[${PhoneVirtualPcHost.LOG_TAG}]"
+    val start = log.indexOfLast { it.endsWith("$tag Starting") }
+    if (start < 0) return emptyList()
+    val shown = listOf(tag, "[Search]", "[ADB]", "[Port 5555]")
+    return log.drop(start).filter { line -> shown.any { it in line } }.map { it.replace("$tag ", "") }
 }
 
 /**

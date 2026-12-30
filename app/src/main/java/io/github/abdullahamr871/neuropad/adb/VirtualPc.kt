@@ -29,8 +29,9 @@ class VirtualPc(private val host: Host) {
         /** The Wireless debugging port announced since [startSearch], or 0. */
         fun foundPort(): Int
         fun stopSearch()
-        /** The port of an earlier session, or 0. */
-        val lastPort: Int
+        /** Looks for the port on the phone itself, when it was not announced. @return 0 if there is none. */
+        suspend fun scanForPort(): Int
+        fun log(text: String)
         fun openPort(wirelessPort: Int): String?
         fun connect(): String?
         suspend fun sleep(ms: Long)
@@ -38,15 +39,21 @@ class VirtualPc(private val host: Host) {
 
     suspend fun run(report: (State) -> Unit) {
         report(State(Phase.STARTING))
-        if (!host.isPortOpen()) {
+        host.log("Starting")
+        if (host.isPortOpen()) {
+            host.log("Port 5555 is already open")
+        } else {
             val error = open(report)
             if (error != null) {
+                host.log("FAILED: $error")
                 report(State(Phase.FAILED, error))
                 return
             }
         }
         report(State(Phase.CONNECTING))
+        host.log("$ adb connect localhost:5555")
         val error = host.connect()
+        host.log(if (error == null) "Connected. Virtual PC off." else "FAILED: $error")
         report(
             if (error == null) State(Phase.DONE)
             else State(Phase.FAILED, "Port 5555 is open, but connecting to it failed ($error). If Android asks to allow debugging, tap Allow and start again."),
@@ -56,21 +63,28 @@ class VirtualPc(private val host: Host) {
     private suspend fun open(report: (State) -> Unit): String? {
         if (!host.paired) {
             report(State(Phase.PAIRING))
+            host.log("Waiting for the pairing code")
             host.startPairing()
             val result = poll(PAIRING_LIMIT_MS) { host.pairingResult() }
                 ?: return "No pairing code was entered. Start the Virtual PC to try again."
             if (!result) return host.pairingError()
+            host.log("Paired")
         }
         report(State(Phase.SEARCHING))
+        host.log("Looking for the Wireless debugging port")
         val port = try {
             host.startSearch()
-            // The port changes every time Wireless debugging is switched on, so a fresh one wins.
-            poll(SEARCH_LIMIT_MS) { host.foundPort().takeIf { it > 0 } } ?: host.lastPort
+            // Some phones never deliver the announcement to apps, so do not depend on it.
+            poll(ANNOUNCE_LIMIT_MS) { host.foundPort().takeIf { it > 0 } }
+                ?: host.scanForPort().takeIf { it > 0 }
+                ?: host.foundPort()
         } finally {
             host.stopSearch()
         }
         if (port <= 0) return "Wireless debugging was not found. Connect to Wi-Fi, turn on Wireless debugging and start again."
         report(State(Phase.OPENING))
+        host.log("$ adb connect localhost:$port")
+        host.log("$ adb tcpip 5555")
         return host.openPort(port)
     }
 
@@ -86,7 +100,7 @@ class VirtualPc(private val host: Host) {
 
     companion object {
         const val PAIRING_LIMIT_MS = 5 * 60_000L
-        const val SEARCH_LIMIT_MS = 12_000L
+        const val ANNOUNCE_LIMIT_MS = 4_000L
         const val POLL_MS = 500L
 
         val state = MutableStateFlow(State())

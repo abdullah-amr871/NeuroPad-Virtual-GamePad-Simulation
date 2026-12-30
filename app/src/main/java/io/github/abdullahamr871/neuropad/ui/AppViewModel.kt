@@ -20,6 +20,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.adb.AdbDiscovery
 import io.github.abdullahamr871.neuropad.adb.AdbPairingService
+import io.github.abdullahamr871.neuropad.adb.AdbPortFinder
 import io.github.abdullahamr871.neuropad.adb.PhoneVirtualPcHost
 import io.github.abdullahamr871.neuropad.adb.VirtualPc
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
@@ -308,6 +309,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** @param port 0 = use the port that belongs to the current mode. */
     fun connectAdb(port: Int = 0, quiet: Boolean = false, thenStart: Boolean = false) {
         val target = if (port > 0) port else settings.adbPort
+        if (target <= 0 && accessMode == AccessMode.WIRELESS_DEBUGGING && settings.paired) {
+            findPortThenConnect(quiet, thenStart)
+            return
+        }
         if (target <= 0) {
             say("The port is not known yet. Open Wireless debugging in Developer options, or enter the port manually.")
             return
@@ -354,6 +359,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** For phones that never announce the Wireless debugging port to apps. */
+    private fun findPortThenConnect(quiet: Boolean, thenStart: Boolean) {
+        if (!quiet) busy = "Looking for the Wireless debugging port"
+        viewModelScope.launch {
+            val port = withContext(Dispatchers.IO) { AdbPortFinder.find() }
+            busy = null
+            if (port > 0) {
+                settings.wirelessPort = port
+                connectAdb(port, quiet, thenStart)
+            } else if (!quiet) {
+                say("Wireless debugging was not found. Turn it on in Developer options, or enter the port manually.")
+            }
+        }
+    }
+
     fun startNotificationPairing() {
         AdbPairingService.start(context)
         openDeveloperOptions()
@@ -362,8 +382,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var virtualPc: Job? = null
 
     /** Opens port 5555 on this phone without a computer. [pairAgain] when the phone forgot NeuroPad. */
-    fun startVirtualPc(pairAgain: Boolean = false) {
+    fun startVirtualPc(pairAgain: Boolean = false, port: Int = 0) {
         if (virtualPc?.isActive == true) return
+        if (port > 0) settings.wirelessPort = port // checked before any search
         if (pairAgain) {
             settings.paired = false
             paired = false

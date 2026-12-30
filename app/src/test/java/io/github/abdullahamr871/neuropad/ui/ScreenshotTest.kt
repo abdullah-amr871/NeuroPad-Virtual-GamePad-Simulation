@@ -100,6 +100,10 @@ class ScreenshotTest {
         try {
             Thread.sleep(500) // the old connection is dropped in the background
             BridgeState.adb.value = AdbStatus.Disconnected
+            VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.OPENING)
+            for (line in listOf("Starting", "Looking for the Wireless debugging port", "Android announced port 39191", "$ adb connect localhost:39191", "$ adb tcpip 5555")) {
+                BridgeState.log("Virtual PC", line)
+            }
             shot("virtual_pc") { ConnectionScreen(vm) }
         } finally {
             VirtualPc.state.value = VirtualPc.State()

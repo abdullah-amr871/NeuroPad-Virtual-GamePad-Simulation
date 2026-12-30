@@ -51,20 +51,23 @@ object RemoteAdbSetup {
             if (!connected) return "The $device refused the connection. Pair first."
             step("Opening port 5555")
             val reply = try {
-                manager.openStream("tcpip:5555").use { stream ->
-                    val out = ByteArrayOutputStream()
-                    val input = stream.openInputStream()
-                    val buf = ByteArray(256)
-                    while (out.size() < 1024) {
-                        val n = try {
-                            input.read(buf)
-                        } catch (_: Exception) {
-                            -1
+                // The restart can also swallow the answer, and the stream would then wait forever.
+                withTimeout(REPLY_TIMEOUT_S) {
+                    manager.openStream("tcpip:5555").use { stream ->
+                        val out = ByteArrayOutputStream()
+                        val input = stream.openInputStream()
+                        val buf = ByteArray(256)
+                        while (out.size() < 1024) {
+                            val n = try {
+                                input.read(buf)
+                            } catch (_: Exception) {
+                                -1
+                            }
+                            if (n < 0) break
+                            out.write(buf, 0, n)
                         }
-                        if (n < 0) break
-                        out.write(buf, 0, n)
+                        out.toString(Charsets.UTF_8.name()).trim()
                     }
-                    out.toString(Charsets.UTF_8.name()).trim()
                 }
             } catch (e: Exception) {
                 // adbd restarts itself to listen on 5555, which can cut the stream short.
@@ -110,7 +113,7 @@ object RemoteAdbSetup {
             else "Some phones block it; try again, or keep using Wireless debugging."
     }
 
-    private fun <T> withTimeout(seconds: Long, block: () -> T): T {
+    internal fun <T> withTimeout(seconds: Long, block: () -> T): T {
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "NeuroPad-TV-setup").apply { isDaemon = true } }
         try {
             return executor.submit(Callable { block() }).get(seconds, TimeUnit.SECONDS)
@@ -122,6 +125,7 @@ object RemoteAdbSetup {
     }
 
     private const val CONNECT_TIMEOUT_S = 10L
+    internal const val REPLY_TIMEOUT_S = 5L
     private const val PAIR_TIMEOUT_S = 20L
     private const val VERIFY_ATTEMPTS = 4
     private const val VERIFY_DELAY_MS = 1500L

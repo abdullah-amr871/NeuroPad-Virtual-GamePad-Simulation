@@ -4,7 +4,9 @@ import android.content.Context
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
 import io.github.abdullahamr871.neuropad.bridge.Settings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -16,7 +18,6 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
     private var pairingSeen = false
 
     override val paired: Boolean get() = settings.paired
-    override val lastPort: Int get() = settings.wirelessPort
 
     override fun isPortOpen(): Boolean = portAnswers()
 
@@ -40,6 +41,7 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
         found = 0
         discovery = AdbDiscovery(context, object : AdbDiscovery.Listener {
             override fun onConnectPort(port: Int) {
+                if (found != port) log("Android announced port $port")
                 settings.wirelessPort = port
                 found = port
             }
@@ -47,6 +49,18 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
     }
 
     override fun foundPort(): Int = found
+
+    override suspend fun scanForPort(): Int {
+        log("Not announced by Android. Checking this phone's ports")
+        val started = System.nanoTime()
+        val port = runInterruptible(Dispatchers.IO) { AdbPortFinder.find(first = settings.wirelessPort) { log("$it% checked") } }
+        val seconds = (System.nanoTime() - started) / 1_000_000_000
+        log(if (port > 0) "Found ADB on port $port ($seconds s)" else "No ADB port found ($seconds s)")
+        if (port > 0) settings.wirelessPort = port
+        return port
+    }
+
+    override fun log(text: String) = BridgeState.log(LOG_TAG, text)
 
     override fun stopSearch() {
         discovery?.stop()
@@ -76,6 +90,7 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
 
     companion object {
         const val PORT = 5555
+        const val LOG_TAG = "Virtual PC"
 
         fun portAnswers(): Boolean = try {
             Socket().use { it.connect(InetSocketAddress(AdbConnectionManager.LOOPBACK, PORT), 1000) }
@@ -89,12 +104,12 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
             val manager = AdbConnectionManager.get(context)
             try {
                 if (!manager.isConnected && !manager.connect(AdbConnectionManager.LOOPBACK, PORT)) return "refused"
-                manager.openStream("usb:").use { stream ->
-                    // adbd answers, then restarts; the cut connection is the expected end.
-                    try {
-                        stream.openInputStream().read(ByteArray(256))
-                    } catch (_: Exception) {
+                // adbd answers, then restarts; a cut connection or no answer is expected too.
+                try {
+                    RemoteAdbSetup.withTimeout(RemoteAdbSetup.REPLY_TIMEOUT_S) {
+                        manager.openStream("usb:").use { it.openInputStream().read(ByteArray(256)) }
                     }
+                } catch (_: Exception) {
                 }
             } catch (e: Throwable) {
                 return e.message ?: e.javaClass.simpleName

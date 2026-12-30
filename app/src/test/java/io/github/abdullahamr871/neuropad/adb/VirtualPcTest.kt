@@ -12,7 +12,7 @@ class VirtualPcTest {
         var portOpen: Boolean = false,
         val pairing: Boolean? = true,
         val announced: Int = 37000,
-        override val lastPort: Int = 0,
+        val scanned: Int = 0,
         val openError: String? = null,
         val connectError: String? = null,
     ) : VirtualPc.Host {
@@ -20,6 +20,9 @@ class VirtualPcTest {
         var openedWith = 0
         var searching = false
         var slept = 0L
+        var scans = 0
+        override suspend fun scanForPort(): Int { scans++; return scanned }
+        override fun log(text: String) = Unit
         override fun isPortOpen() = portOpen
         override fun startPairing() { askedToPair = true }
         // The user needs a few seconds to type the code.
@@ -65,15 +68,16 @@ class VirtualPcTest {
     }
 
     @Test
-    fun theAnnouncedPortWinsOverTheOldOne() {
-        val phone = FakePhone(lastPort = 41000)
+    fun anAnnouncedPortNeedsNoScan() {
+        val phone = FakePhone(scanned = 41000)
         run(phone)
+        assertEquals(0, phone.scans)
         assertEquals(37000, phone.openedWith)
     }
 
     @Test
-    fun withoutAnAnnouncementTheOldPortIsTried() {
-        val phone = FakePhone(announced = 0, lastPort = 41000)
+    fun withoutAnAnnouncementThePhoneIsScanned() {
+        val phone = FakePhone(announced = 0, scanned = 41000)
         run(phone)
         assertEquals(41000, phone.openedWith)
     }

@@ -231,7 +231,9 @@ class AdbPairingService : Service() {
             var lastError = "the connection port is not known yet"
             var lastPort = 0
             for (attempt in 1..CONNECT_ATTEMPTS) {
-                val port = settings.wirelessPort.takeIf { it > 0 } ?: knownPort
+                var port = settings.wirelessPort.takeIf { it > 0 } ?: knownPort
+                // Not announced, or the announced one does not work: look on the phone itself.
+                if (port == 0 || attempt == 3) port = AdbPortFinder.find(first = port).takeIf { it > 0 } ?: port
                 if (port > 0) {
                     lastPort = port
                     BridgeState.adb.value = AdbStatus.Connecting
