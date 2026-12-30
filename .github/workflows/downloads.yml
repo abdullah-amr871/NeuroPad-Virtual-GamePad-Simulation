@@ -1,0 +1,53 @@
+name: Downloads
+
+# Writes the number of downloads into the "stats" branch once a day, so there is a history:
+# GitHub itself shows only the current number of each release file. See scripts/downloads.py.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/downloads.yml, scripts/downloads.py]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: downloads
+  cancel-in-progress: false
+
+jobs:
+  count:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Open the stats branch
+        run: |
+          if git ls-remote --exit-code --heads origin stats > /dev/null; then
+            git fetch --depth 1 origin stats
+            git worktree add -B stats stats FETCH_HEAD
+          else
+            git worktree add --detach stats
+            git -C stats checkout --orphan stats
+            git -C stats rm -rfq .
+          fi
+
+      - name: Count
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/releases.json"
+          python3 scripts/downloads.py "$RUNNER_TEMP/releases.json" stats
+
+      - name: Save
+        working-directory: stats
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -qm "Downloads until $(date -u +%F)"
+          git push origin stats

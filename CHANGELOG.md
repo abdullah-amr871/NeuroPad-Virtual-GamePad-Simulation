@@ -1,5 +1,49 @@
 # Changelog
 
+## 3.0.0
+
+Installs over 2.1.2 and 2.1.3 (same signing key). From 2.1.1 or older, uninstall first. The experimental
+Bluetooth rumble of 2.1.4-beta.1 is not part of this version.
+
+### New design
+
+- **One step at a time.** The Play tab shows what to do now, with one button: set up the connection,
+  connect the gamepad, turn NeuroPad on. The setup asks how you want to connect, with no way
+  preselected, and then opens only the step that is next.
+- **Nothing is chosen for you.** What games see your gamepad as is now a step of its own, asked once,
+  after the connection and the gamepad. If you never changed it before, NeuroPad asks once after the update.
+- Uses the whole screen, also next to the camera, and hides the system bars when held sideways.
+- Three tabs instead of five: Play, Gamepad and Settings. Rarely used options are folded away.
+- New logo, and controller types with the Xbox and PlayStation logos.
+- The live test shows a mobile gamepad, with every button, stick and trigger.
+
+### Added
+
+- **Virtual PC:** opens port 5555 on the Android device itself, without a computer (Android 11+).
+- "Connect" is all that is left to do when port 5555 is already open.
+- A command log with a Copy button for each step of the Virtual PC.
+- A donation reminder when the app is opened.
+
+### Changed
+
+- The connection stays until port 5555 is closed or the device restarts, whichever option is selected,
+  and NeuroPad uses any connection that works.
+- Bluetooth gamepads are recognised in the self-check, and gamepads without rumble get advice that
+  fits how they are connected.
+
+### Fixed
+
+- **The notification for the pairing code stayed invisible** on Android 13 and newer after a fresh
+  install, because the app never asked for the notification permission.
+- **A virtual controller could stay behind** when NeuroPad was turned off within the first seconds
+  of turning on, and NeuroPad then took it for a real gamepad.
+- **The gamepad pressed buttons in NeuroPad** while it was on: A could turn it off again and B left
+  the app. On a phone or tablet its presses now only reach the game.
+- The main button is always in view on small phones held sideways.
+- The README and the website said that Bluetooth gamepads rumble when Android's driver supports it.
+  Without root that is not so on Android 10 and newer; both now say to use the cable.
+- On Android 7 the second way of sending USB rumble used a call that only exists from Android 8.
+
 ## 2.1.3
 
 Signed with the same key as 2.1.2, so it installs over 2.1.2. From 2.1.1 or older, uninstall first.

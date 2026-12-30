@@ -1,16 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="216" height="216" role="img" aria-label="NeuroPad">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7C5CFF"/>
-      <stop offset="0.55" stop-color="#4F46E5"/>
-      <stop offset="1" stop-color="#0EA5C9"/>
-    </linearGradient>
-  </defs>
-  <rect width="108" height="108" rx="26" fill="url(#bg)"/>
-  <circle cx="54" cy="54" r="38" fill="#FFFFFF" fill-opacity="0.08"/>
-  <g transform="translate(54 55) scale(0.86) translate(-54 -55)" fill="none" stroke-linecap="round">
-    <path fill="#FFFFFF" fill-rule="evenodd" d="M38,42h32a14,14 0,0 1,14 14l2,10a6,6 0,0 1,-11 4l-5,-8h-32l-5,8a6,6 0,0 1,-11 -4l2,-10a14,14 0,0 1,14 -14zM38.4,47h3.2v3.4h3.4v3.2h-3.4v3.4h-3.2v-3.4h-3.4v-3.2h3.4zM65,55m-2.8,0a2.8,2.8 0,1 0,5.6 0a2.8,2.8 0,1 0,-5.6 0M71.5,49.5m-2.8,0a2.8,2.8 0,1 0,5.6 0a2.8,2.8 0,1 0,-5.6 0"/>
-    <path stroke="#FFFFFF" stroke-width="3.4" d="M15,45q-5,10 0,20M93,45q5,10 0,20"/>
-    <path stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="3.4" d="M7,40q-8,15 0,30M101,40q8,15 0,30"/>
+  <rect width="108" height="108" rx="26" fill="#141A33"/>
+  <g transform="translate(54 54) scale(1.3) translate(-54 -56.3)">
+    <path fill="#8F73FF" d="M36.6,40 H31.5 C26,40 23.2,43.4 22.4,48.4 L20.1,63 C19.2,69 22.2,72.6 26,72.6 C29.3,72.6 31.1,70.2 32.4,67.4 C33.6,64.8 34.4,63.6 36.6,63.6 Z"/>
+    <path fill="#2CD5EE" d="M 71.4 40 H 76.5 C 82 40 84.8 43.4 85.6 48.4 L 87.9 63 C 88.8 69 85.8 72.6 82 72.6 C 78.7 72.6 76.9 70.2 75.6 67.4 C 74.4 64.8 73.6 63.6 71.4 63.6 Z"/>
+    <path fill="#141A33" d="M26.6,48a3,3 0,1 0,6 0a3,3 0,1 0,-6 0zM28.35,54.3h2.1v2.05h2.05v2.1h-2.05v2.05h-2.1v-2.05h-2.05v-2.1h2.05zM77.15,44.8a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM77.15,50.4a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM74.35,47.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM79.95,47.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM75.6,57.4a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z"/>
+    <path fill="#FFFFFF" d="M42,40H66a3.4,3.4 0,0 1,3.4 3.4V60.2a3.4,3.4 0,0 1,-3.4 3.4H42a3.4,3.4 0,0 1,-3.4 -3.4V43.4a3.4,3.4 0,0 1,3.4 -3.4z"/>
+    <path fill="none" stroke="#141A33" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M42.8,52.2h3.8l2.9,-6.2l9,12.2l2.9,-6h3.8"/>
   </g>
 </svg>

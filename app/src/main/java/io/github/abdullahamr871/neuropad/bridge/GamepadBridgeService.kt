@@ -93,7 +93,13 @@ class GamepadBridgeService : Service() {
             // Also covers starts from the Quick Settings tile and automatic reconnects.
             BridgeState.log("Bridge", "Not started: no gamepad is connected")
             settings.bridgeEnabled = false
-            stopSession(BridgeStatus.Failed("No gamepad is connected. Plug it in or pair it over Bluetooth, then start the bridge."))
+            stopSession(BridgeStatus.Failed("No gamepad is connected. Connect it by USB or Bluetooth, then try again."))
+            shutDown()
+            return
+        }
+        if (!settings.profileChosen) { // from the Quick Settings tile; the app asks by itself
+            settings.bridgeEnabled = false
+            stopSession(BridgeStatus.Failed("Choose on the Gamepad tab what games should see."))
             shutDown()
             return
         }
@@ -104,7 +110,7 @@ class GamepadBridgeService : Service() {
             s.start()
             if (session === s) {
                 retries = 0
-                updateNotification("Virtual ${s.profile.shortLabel} controller is active")
+                updateNotification("On. Games see your gamepad as ${s.profile.console}")
             }
         } catch (e: Throwable) {
             val message = e.message ?: e.javaClass.simpleName
@@ -188,8 +194,8 @@ class GamepadBridgeService : Service() {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "Gamepad bridge", NotificationManager.IMPORTANCE_LOW)
-            channel.description = "Shown while NeuroPad is bridging your gamepad"
+            val channel = NotificationChannel(CHANNEL_ID, "While NeuroPad is on", NotificationManager.IMPORTANCE_LOW)
+            channel.description = "Shown while NeuroPad works for your gamepad"
             channel.setShowBadge(false)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }

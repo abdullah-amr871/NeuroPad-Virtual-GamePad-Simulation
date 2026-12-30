@@ -12,10 +12,11 @@ enum class AccessMode(val label: String) {
     WIRELESS_DEBUGGING("Wireless debugging"),
 
     /** `adb tcpip 5555` was run from a computer (the one-click installer does this). */
-    PORT_5555("PC port 5555"),
+    PORT_5555("Port 5555"),
 
     /** Rooted phone: run the daemon through `su`. */
-    ROOT("Root"),
+    ROOT("Root");
+
 }
 
 /**
@@ -26,6 +27,9 @@ class Settings(context: Context) {
         context.applicationContext.getSharedPreferences("virtualizer_settings", Context.MODE_PRIVATE)
     private val mappingPrefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("button_mapping_prefs", Context.MODE_PRIVATE)
+
+    /** Nothing is preselected: until the user has chosen, NeuroPad asks instead of turning on. */
+    val profileChosen: Boolean get() = prefs.contains("emulation_mode")
 
     var profile: EmulationProfile
         get() = EmulationProfile.fromId(prefs.getInt("emulation_mode", 0))
@@ -56,8 +60,24 @@ class Settings(context: Context) {
         get() = prefs.getInt("adb_port", 0)
         set(value) = prefs.edit().putInt("adb_port", value).apply()
 
-    /** Port to use for the current access mode, 0 when it still has to be discovered. */
+    /**
+     * Ports worth trying, best first, whichever option is selected: any connection that works will
+     * do. Port 5555 comes first because it needs no Wi-Fi and stays open until the phone restarts.
+     */
+    fun linkPorts(port5555Open: Boolean): List<Int> {
+        val ports = mutableListOf<Int>()
+        if (port5555Open && (accessMode == AccessMode.PORT_5555 || port5555Accepted)) ports += 5555
+        if (paired && wirelessPort > 0) ports += wirelessPort
+        return ports
+    }
+
+    /** Port of the selected option, 0 when it still has to be found. */
     val adbPort: Int get() = if (accessMode == AccessMode.PORT_5555) 5555 else wirelessPort
+
+    /** Port 5555 has accepted NeuroPad before, so connecting again needs no prompt; pairing counts too. */
+    var port5555Accepted: Boolean
+        get() = prefs.getBoolean("port_5555_accepted", false) || paired
+        set(value) = prefs.edit().putBoolean("port_5555_accepted", value).apply()
 
     var paired: Boolean
         get() = prefs.getBoolean("adb_paired", false)

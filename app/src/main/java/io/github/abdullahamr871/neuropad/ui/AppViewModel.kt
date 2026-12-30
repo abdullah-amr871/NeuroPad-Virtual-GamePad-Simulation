@@ -1,14 +1,22 @@
 package io.github.abdullahamr871.neuropad.ui
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
+import android.os.Vibrator
 import android.provider.Settings as SystemSettings
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,9 +28,14 @@ import androidx.lifecycle.viewModelScope
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.adb.AdbDiscovery
 import io.github.abdullahamr871.neuropad.adb.AdbPairingService
+import io.github.abdullahamr871.neuropad.adb.AdbPortFinder
+import io.github.abdullahamr871.neuropad.adb.PhoneVirtualPcHost
+import io.github.abdullahamr871.neuropad.adb.RemoteAdbSetup
+import io.github.abdullahamr871.neuropad.adb.VirtualPc
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
+import io.github.abdullahamr871.neuropad.bridge.BridgeStatus
 import io.github.abdullahamr871.neuropad.bridge.GamepadBridgeService
 import io.github.abdullahamr871.neuropad.bridge.Settings
 import io.github.abdullahamr871.neuropad.bridge.Shell
@@ -32,14 +45,17 @@ import io.github.abdullahamr871.neuropad.core.LayoutMode
 import io.github.abdullahamr871.neuropad.haptics.Check
 import io.github.abdullahamr871.neuropad.haptics.Diagnostics
 import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
-import io.github.abdullahamr871.neuropad.adb.RemoteAdbSetup
 import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** UI state and actions. Everything that touches ADB, root or files runs on Dispatchers.IO. */
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -47,6 +63,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
 
     var profile by mutableStateOf(settings.profile); private set
+    var profileChosen by mutableStateOf(settings.profileChosen); private set
     var layoutMode by mutableStateOf(settings.layoutMode); private set
     var accessMode by mutableStateOf(settings.accessMode); private set
     var hotspotOffline by mutableStateOf(settings.hotspotOffline); private set
@@ -67,8 +84,59 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True when this device has a Wi-Fi network; Wireless debugging switches itself off without one. */
     var onWifi by mutableStateOf(true); private set
 
+    /** Without USB debugging, Android stops ADB, and with it port 5555, as soon as Wireless debugging ends. */
+    var usbDebugging by mutableStateOf(isUsbDebuggingOn()); private set
+    var wirelessDebugging by mutableStateOf(isWirelessDebuggingOn()); private set
+    var port5555Open by mutableStateOf(false); private set
+    /** Some connection can be used, whichever option is selected. Assumed until the first check is done. */
+    private var linkOpen by mutableStateOf(true)
+
+    val virtualPcNeed: VirtualPc.Need get() = VirtualPc.need(usbDebugging, onWifi, wirelessDebugging, port5555Open)
+
+    /** The switches can also change while the app stays open, from quick settings or split screen. */
+    private val debuggingObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = refreshPhoneState()
+    }
+
+    private val wifiObserver = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = changed()
+        override fun onLost(network: Network) = changed()
+        private fun changed() {
+            viewModelScope.launch { refreshPhoneState() }
+        }
+    }
+
+    init {
+        try {
+            context.getSystemService(ConnectivityManager::class.java).registerNetworkCallback(
+                NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifiObserver,
+            )
+        } catch (_: Exception) {
+            // Still refreshed whenever the app is opened.
+        }
+        for (key in listOf(SystemSettings.Global.ADB_ENABLED, WIRELESS_DEBUGGING_KEY)) {
+            context.contentResolver.registerContentObserver(SystemSettings.Global.getUriFor(key), false, debuggingObserver)
+        }
+    }
+
+    private fun refreshPhoneState() {
+        onWifi = hasWifi()
+        usbDebugging = isUsbDebuggingOn()
+        wirelessDebugging = isWirelessDebuggingOn()
+        viewModelScope.launch(Dispatchers.IO) {
+            port5555Open = PhoneVirtualPcHost.portAnswers()
+            linkOpen = PhoneVirtualPcHost.openLinks(settings).isNotEmpty()
+        }
+    }
+
     /** Android TV / Google TV: no notifications to type a pairing code into. */
+    /** TVs and TV boxes have no vibration motor of their own. */
+    val canVibrate: Boolean = (context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator)?.hasVibrator() == true
+
     val isTv: Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+    /** The Virtual PC needs Wireless debugging (Android 11), and a TV cannot show its pairing steps. */
+    val hasVirtualPc: Boolean = !isTv && Build.VERSION.SDK_INT >= 30
 
     /** Progress or result of setting up another device (a TV) from this phone. */
     var tvSetupMessage by mutableStateOf<String?>(null); private set
@@ -84,6 +152,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var batteryExempt by mutableStateOf(true); private set
 
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    /** The donation reminder, shown every time the app is opened. */
+    var remind by mutableStateOf(true)
+        private set
+
+    /** Set when NeuroPad itself opened a settings page, a website or the share sheet. */
+    private var wentToOtherScreen = false
+
+    fun onForeground() {
+        wentToOtherScreen = false
+    }
+
+    /**
+     * Android keeps the app in memory after it is left, so the next opening is prepared here. Steps
+     * of the setup (settings, the pairing code) and a dark screen are not a new opening.
+     */
+    fun onBackground(screenOn: Boolean) {
+        if (screenOn && !wentToOtherScreen && !VirtualPc.state.value.running) remind = true
+    }
+
+    fun closeReminder() {
+        remind = false
+    }
+
     /** Emits the index of the tab the UI should switch to. */
     val navigate = MutableSharedFlow<Int>(extraBufferCapacity = 2)
 
@@ -97,38 +188,93 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onResume() {
         refreshUsb()
-        onWifi = hasWifi()
+        refreshPhoneState()
         paired = settings.paired
         val pm = context.getSystemService(PowerManager::class.java)
         batteryExempt = Build.VERSION.SDK_INT < 23 || pm.isIgnoringBatteryOptimizations(context.packageName)
         viewModelScope.launch(Dispatchers.IO) {
-            // Reflect a connection that already exists (service, pairing notification, ...).
-            if (accessMode != AccessMode.ROOT) {
-                val connected = try {
-                    AdbConnectionManager.get(context).isConnected
-                } catch (_: Throwable) {
-                    false
-                }
-                if (connected && BridgeState.adb.value !is AdbStatus.Connected) {
-                    BridgeState.adb.value = AdbStatus.Connected(settings.adbPort)
-                } else if (!connected && BridgeState.adb.value is AdbStatus.Connected) {
-                    BridgeState.adb.value = AdbStatus.Disconnected
-                }
-                // Back from Developer options after pairing: connect without waiting for mDNS,
-                // which can take a while to announce the port again (or never, on some phones).
-                val idle = BridgeState.adb.value.let { it is AdbStatus.Disconnected || it is AdbStatus.Failed }
-                if (!connected && idle && accessMode == AccessMode.WIRELESS_DEBUGGING &&
-                    settings.paired && settings.wirelessPort > 0
-                ) {
-                    withContext(Dispatchers.Main) { connectAdb(settings.wirelessPort, quiet = true) }
-                }
-            }
+            ensureLink()
             refreshChecksBlocking()
         }
-        if (accessMode == AccessMode.WIRELESS_DEBUGGING) startDiscovery()
+        if (accessMode != AccessMode.ROOT) startDiscovery()
+        watchLink()
     }
 
-    fun onPause() = stopDiscovery()
+    fun onPause() {
+        linkWatch?.cancel()
+        search?.cancel()
+        stopDiscovery()
+    }
+
+    private var linkWatch: Job? = null
+
+    /** Notices a link that Android cut while the app is on screen, and picks it up again. */
+    private fun watchLink() {
+        linkWatch?.cancel()
+        linkWatch = viewModelScope.launch(Dispatchers.IO) {
+            while (true) {
+                delay(LINK_CHECK_MS)
+                if (busy != null) continue
+                if (BridgeState.adb.value is AdbStatus.Connected) {
+                    ensureLink()
+                } else if (PhoneVirtualPcHost.portAnswers() != port5555Open) {
+                    // A computer has just opened the port, or Android closed it.
+                    refreshPhoneState()
+                    ensureLink()
+                }
+            }
+        }
+    }
+
+    /**
+     * Shows the connection that exists, or makes it again when that needs nothing from the user.
+     * The link belongs to the phone, not to the option selected on the Connection page.
+     */
+    private suspend fun ensureLink() {
+        if (VirtualPc.state.value.running) return
+        val manager = try {
+            AdbConnectionManager.get(context)
+        } catch (_: Throwable) {
+            return
+        }
+        val connected = try {
+            manager.isConnected
+        } catch (_: Throwable) {
+            false
+        }
+        val shown = BridgeState.adb.value
+        if (connected) {
+            if (shown !is AdbStatus.Connected && shown !is AdbStatus.Connecting) BridgeState.adb.value = AdbStatus.Connected(manager.port)
+            return
+        }
+        if (shown is AdbStatus.Connecting) return
+        if (shown is AdbStatus.Connected) BridgeState.adb.value = AdbStatus.Disconnected
+        // A running bridge makes its own connection, and root needs none.
+        if (accessMode == AccessMode.ROOT || BridgeState.status.value.isActive) return
+        // On a port that never accepted NeuroPad, Android would ask the user; that needs a tap on Connect.
+        val port = PhoneVirtualPcHost.openLinks(settings, ask = false).firstOrNull()
+        if (port != null) withContext(Dispatchers.Main) { connectAdb(port, quiet = true) } else searchQuietly()
+    }
+
+    /** Wireless debugging is on and paired, so its port is worth looking for. */
+    private val canSearch: Boolean get() = settings.paired && wirelessDebugging && (onWifi || hotspotOffline)
+
+    private var search: Job? = null
+
+    /** Looks for the Wireless debugging port in the background, for phones that never announce it. */
+    private fun searchQuietly() {
+        if (!canSearch || search?.isActive == true) return
+        search = viewModelScope.launch(Dispatchers.IO) {
+            delay(ANNOUNCE_MS)
+            val adb = BridgeState.adb.value
+            if (adb is AdbStatus.Connected || adb is AdbStatus.Connecting || busy != null || VirtualPc.state.value.running) return@launch
+            val port = runInterruptible { AdbPortFinder.find() }
+            if (port <= 0) return@launch
+            settings.wirelessPort = port
+            linkOpen = true
+            ensureLink()
+        }
+    }
 
     /** A gamepad was just plugged in (the system opened or notified the app). */
     fun onGamepadAttached() {
@@ -144,13 +290,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startDiscovery() {
         if (Build.VERSION.SDK_INT < 30) return // Wireless debugging exists from Android 11
+        if (VirtualPc.state.value.running) return // it searches by itself
         if (discovery == null) {
             discovery = AdbDiscovery(context, object : AdbDiscovery.Listener {
                 override fun onConnectPort(port: Int) {
-                    if (settings.accessMode != AccessMode.WIRELESS_DEBUGGING) return
                     settings.wirelessPort = port
-                    val idle = BridgeState.adb.value.let { it is AdbStatus.Disconnected || it is AdbStatus.Failed }
-                    if (idle && settings.paired) connectAdb(port, quiet = true)
+                    if (settings.paired) viewModelScope.launch(Dispatchers.IO) { ensureLink() }
                 }
             })
         }
@@ -168,26 +313,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             GamepadBridgeService.stop(context)
             return
         }
+        if (starting?.isActive == true) return
         refreshUsb()
-        if (detectedPad == null) {
-            say("Connect your gamepad first, with a USB cable or over Bluetooth. The bridge only runs while one is connected.")
-            return
+        starting = viewModelScope.launch {
+            val linked = accessMode == AccessMode.ROOT || BridgeState.adb.value is AdbStatus.Connected ||
+                withContext(Dispatchers.IO) { PhoneVirtualPcHost.openLinks(settings) }.isNotEmpty()
+            if (!linked && !canSearch) {
+                say("Set up the connection first.")
+                navigate.tryEmit(TAB_CONNECTION)
+            } else if (detectedPad == null) {
+                say("Connect your gamepad first, by USB or Bluetooth.")
+            } else if (!profileChosen) {
+                say("Choose what games should see first.")
+                navigate.tryEmit(TAB_CONTROLLER)
+            } else if (!linked) {
+                findPortThenConnect(quiet = false, thenStart = true)
+            } else {
+                GamepadBridgeService.start(context)
+            }
         }
-        val adbConnected = BridgeState.adb.value is AdbStatus.Connected
-        if (accessMode == AccessMode.WIRELESS_DEBUGGING && !adbConnected && settings.wirelessPort == 0) {
-            say(if (settings.paired) "Turn on Wireless debugging, then tap Connect." else "Pair with Wireless debugging first.")
-            navigate.tryEmit(TAB_CONNECTION)
-            return
-        }
-        GamepadBridgeService.start(context)
     }
 
+    private var starting: Job? = null
+
+    /** False while the setup on the Connection page still has to be done. */
+    val linkReady: Boolean get() = accessMode == AccessMode.ROOT || linkOpen
+
     fun selectProfile(value: EmulationProfile) {
-        if (value == profile) return
+        if (value == profile && profileChosen) return
         profile = value
         settings.profile = value
+        profileChosen = true
+        // Turning on had failed because this was still open, see GamepadBridgeService.
+        if (BridgeState.status.value is BridgeStatus.Failed) BridgeState.status.value = BridgeStatus.Stopped
         if (GamepadBridgeService.isRunning) {
-            say("Restarting the bridge as ${value.shortLabel}")
+            say("Games now see your gamepad as ${value.console}")
             GamepadBridgeService.restart(context)
         }
     }
@@ -219,7 +379,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun testRumble(left: Int, right: Int) {
         if (!GamepadBridgeService.isRunning || BridgeState.usbDeviceName.value == null) {
-            say("Start the bridge with the gamepad connected to test rumble.")
+            say("Turn NeuroPad on with the gamepad connected to test rumble.")
             return
         }
         GamepadBridgeService.testRumble(context, left, right)
@@ -247,7 +407,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateFallback(value: Boolean) {
         phoneFallback = value
         settings.phoneVibrationFallback = value
-        if (GamepadBridgeService.isRunning) say("Applies the next time the bridge starts.")
+        if (GamepadBridgeService.isRunning) say("Applies the next time you turn NeuroPad on.")
     }
 
     // ---- Shell access --------------------------------------------------------------------
@@ -259,32 +419,36 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 val ok = withContext(Dispatchers.IO) { Shell.hasRoot() }
                 busy = null
-                if (ok) applyAccessMode(mode) else say("Root access was not granted. Is this phone rooted?")
+                if (ok) {
+                    applyAccessMode(mode)
+                } else {
+                    say("Root access was not granted. Is this device rooted?")
+                }
             }
         } else {
             applyAccessMode(mode)
         }
     }
 
+    /** Only changes which setup steps are shown. A working link, and a running bridge, stay as they are. */
     private fun applyAccessMode(mode: AccessMode) {
-        if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
+        if (mode != AccessMode.PORT_5555 && VirtualPc.state.value.running) stopVirtualPc()
         accessMode = mode
         settings.accessMode = mode
         if (mode != AccessMode.WIRELESS_DEBUGGING) {
             hotspotOffline = false
             settings.hotspotOffline = false
-            stopDiscovery()
-        } else {
-            startDiscovery()
         }
-        // The old connection belongs to the other mode's port.
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                AdbConnectionManager.get(context).disconnect()
-            } catch (_: Throwable) {
-            }
-            BridgeState.adb.value = AdbStatus.Disconnected
+        if (mode == AccessMode.ROOT) stopDiscovery() else startDiscovery()
+        viewModelScope.launch(Dispatchers.IO) { ensureLink() }
+    }
+
+    private fun dropLink(): Job = viewModelScope.launch(Dispatchers.IO) {
+        try {
+            AdbConnectionManager.get(context).disconnect()
+        } catch (_: Throwable) {
         }
+        BridgeState.adb.value = AdbStatus.Disconnected
     }
 
     fun updateHotspotOffline(value: Boolean) {
@@ -295,12 +459,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** @param port 0 = use the port that belongs to the current mode. */
     fun connectAdb(port: Int = 0, quiet: Boolean = false, thenStart: Boolean = false) {
         val target = if (port > 0) port else settings.adbPort
+        if (target <= 0 && accessMode == AccessMode.WIRELESS_DEBUGGING && settings.paired) {
+            findPortThenConnect(quiet, thenStart)
+            return
+        }
         if (target <= 0) {
-            say("The port is not known yet. Open Wireless debugging in Developer options, or enter the port manually.")
+            say("Pair first, or enter the port by hand.")
             return
         }
         if (BridgeState.adb.value is AdbStatus.Connecting) return
-        if (!quiet) busy = "Connecting to ADB on port $target"
+        if (!quiet) busy = "Connecting"
         BridgeState.adb.value = AdbStatus.Connecting
         viewModelScope.launch {
             val error = withContext(Dispatchers.IO) {
@@ -312,25 +480,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     if (manager.connect(AdbConnectionManager.LOOPBACK, target)) null else "connection refused"
                 } catch (e: Throwable) {
-                    e.message ?: e.javaClass.simpleName
+                    when {
+                        target != PhoneVirtualPcHost.PORT -> e.message ?: e.javaClass.simpleName
+                        PhoneVirtualPcHost.portAnswers() ->
+                            "Port 5555 is open, but Android did not accept NeuroPad. If Android asks to allow debugging, tap Allow, then try again."
+                        hasVirtualPc -> "Port 5555 is closed. Open it first."
+                        else -> "Port 5555 is closed. Open it from a computer first."
+                    }
                 }
             }
             busy = null
             if (error == null) {
-                if (accessMode == AccessMode.WIRELESS_DEBUGGING) settings.wirelessPort = target
+                if (target != PhoneVirtualPcHost.PORT) settings.wirelessPort = target
+                if (target == PhoneVirtualPcHost.PORT) settings.port5555Accepted = true
                 BridgeState.adb.value = AdbStatus.Connected(target)
-                if (!quiet) say("ADB connected")
+                linkOpen = true
+                if (!quiet) say("Connected")
                 if (thenStart) GamepadBridgeService.start(context)
             } else {
-                BridgeState.adb.value = AdbStatus.Failed(error)
-                // mDNS may have reported the current port while this attempt (on an older one)
-                // was running; the discovery callback skips connecting while one is in progress.
-                val fresh = settings.wirelessPort
-                if (accessMode == AccessMode.WIRELESS_DEBUGGING && fresh > 0 && fresh != target) {
-                    connectAdb(fresh, quiet, thenStart)
+                // Any other connection will do. The current Wireless debugging port may also have been
+                // announced while this attempt, on an older one, was running.
+                val other = settings.wirelessPort.takeIf { it > 0 && it != target && settings.paired && accessMode != AccessMode.ROOT }
+                val answers = withContext(Dispatchers.IO) { (other ?: target).let { it != PhoneVirtualPcHost.PORT && AdbPortFinder.isWirelessAdb(it) } }
+                if (other != null && answers) {
+                    BridgeState.adb.value = AdbStatus.Disconnected
+                    connectAdb(other, quiet, thenStart)
                     return@launch
                 }
+                // Android changes the port every time Wireless debugging is switched on.
+                if (port == 0 && !answers && accessMode == AccessMode.WIRELESS_DEBUGGING && settings.paired) {
+                    BridgeState.adb.value = AdbStatus.Disconnected
+                    findPortThenConnect(quiet, thenStart)
+                    return@launch
+                }
+                BridgeState.adb.value = AdbStatus.Failed(error)
                 if (!quiet) say("Could not connect: $error")
+            }
+        }
+    }
+
+    /** For phones that never announce the Wireless debugging port to apps. */
+    private fun findPortThenConnect(quiet: Boolean, thenStart: Boolean) {
+        if (!quiet) busy = "Looking for Wireless debugging"
+        viewModelScope.launch {
+            val port = withContext(Dispatchers.IO) { AdbPortFinder.find() }
+            busy = null
+            if (port > 0) {
+                settings.wirelessPort = port
+                connectAdb(port, quiet, thenStart)
+            } else if (!quiet) {
+                say("Wireless debugging was not found. Turn it on in Developer options, then try again.")
+                if (thenStart) navigate.tryEmit(TAB_CONNECTION)
             }
         }
     }
@@ -338,6 +538,80 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startNotificationPairing() {
         AdbPairingService.start(context)
         openDeveloperOptions()
+    }
+
+    private var virtualPc: Job? = null
+
+    /** Opens port 5555 on this phone without a computer. [pairAgain] when the phone forgot NeuroPad. */
+    fun startVirtualPc(pairAgain: Boolean = false, port: Int = 0) {
+        if (virtualPc?.isActive == true) return
+        usbDebugging = isUsbDebuggingOn()
+        if (!usbDebugging) {
+            say("Turn on USB debugging in Developer options first.")
+            return
+        }
+        if (port > 0) settings.wirelessPort = port // checked before any search
+        if (pairAgain) {
+            settings.paired = false
+            paired = false
+        }
+        // Opening the port restarts the phone's ADB service, which would cut a running bridge off.
+        if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
+        VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.STARTING)
+        applyAccessMode(AccessMode.PORT_5555)
+        search?.cancel()
+        stopDiscovery()
+        val oldLinkClosed = dropLink()
+        val host = PhoneVirtualPcHost(context) {
+            viewModelScope.launch { startNotificationPairing() }
+        }
+        virtualPc = viewModelScope.launch(Dispatchers.IO) {
+            oldLinkClosed.join()
+            try {
+                VirtualPc(host).run { VirtualPc.state.value = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                BridgeState.log("Port 5555", "Unexpected: $e")
+                VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.FAILED, "Something went wrong: ${e.message ?: e.javaClass.simpleName}")
+            }
+            withContext(Dispatchers.Main) {
+                paired = settings.paired
+                refreshPhoneState()
+                if (VirtualPc.state.value.phase == VirtualPc.Phase.DONE) say("Connected. Port 5555 stays open until Android restarts.")
+                startDiscovery()
+            }
+        }
+    }
+
+    fun stopVirtualPc() {
+        virtualPc?.cancel()
+        virtualPc = null
+        AdbPairingService.cancel(context)
+        VirtualPc.state.value = VirtualPc.State()
+    }
+
+    fun closePort5555() {
+        if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
+        busy = "Closing port 5555"
+        viewModelScope.launch {
+            val error = withContext(Dispatchers.IO) { PhoneVirtualPcHost.closePort(context) }
+            busy = null
+            if (error == null) VirtualPc.state.value = VirtualPc.State()
+            say(if (error == null) "Port 5555 is closed" else "Could not close port 5555: $error")
+        }
+    }
+
+    private fun isUsbDebuggingOn(): Boolean = try {
+        SystemSettings.Global.getInt(context.contentResolver, SystemSettings.Global.ADB_ENABLED, 0) == 1
+    } catch (_: Exception) {
+        true // unknown: do not warn
+    }
+
+    private fun isWirelessDebuggingOn(): Boolean = try {
+        SystemSettings.Global.getInt(context.contentResolver, WIRELESS_DEBUGGING_KEY, 0) == 1
+    } catch (_: Exception) {
+        true // some phones may not let apps read it: do not stand in the way
     }
 
     private fun hasWifi(): Boolean = try {
@@ -356,7 +630,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 RemoteAdbSetup.openPort5555(context, host, pairingPort, code, connectPort)
             }
             busy = null
-            tvSetupMessage = error ?: "Done. On the TV, open NeuroPad, choose \"PC port 5555\" and tap Connect. " +
+            tvSetupMessage = error ?: "Done. On the TV, open NeuroPad, choose \"Port 5555\" and tap Connect. " +
                 "Repeat this after every TV restart."
             say(if (error == null) "Port 5555 is open on the TV" else error)
         }
@@ -374,10 +648,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun openBluetoothSettings() =
+        launchFirst("Pair your gamepad in the Bluetooth settings.", Intent(SystemSettings.ACTION_BLUETOOTH_SETTINGS))
+
+    fun openWifiSettings() = launchFirst("Connect to Wi-Fi in the system settings.", Intent(SystemSettings.ACTION_WIFI_SETTINGS))
+
     fun openDeveloperOptions() = launchFirst(
         "Open Developer options from the system settings.",
         Intent(SystemSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
     )
+
+    /** Without notifications there is no box to type the pairing code into. */
+    fun openNotificationSettings() {
+        // A toast stays visible over the system settings that open now.
+        Toast.makeText(context, "Allow notifications for NeuroPad: the pairing code is typed into one. Then start again.", Toast.LENGTH_LONG).show()
+        val intent = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        }
+        launchFirst("Allow notifications for NeuroPad in the system settings.", intent)
+    }
 
     fun openHotspotSettings() = launchFirst(
         "Enable the mobile hotspot from the system settings.",
@@ -401,6 +692,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         for (intent in intents) {
             try {
                 context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                wentToOtherScreen = true
                 return
             } catch (_: Exception) {
             }
@@ -465,21 +757,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 .putExtra(Intent.EXTRA_SUBJECT, file.name)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             context.startActivity(Intent.createChooser(send, title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            wentToOtherScreen = true
         } catch (e: Exception) {
             say("Could not share the file: ${e.message}")
         }
     }
 
     override fun onCleared() {
+        context.contentResolver.unregisterContentObserver(debuggingObserver)
+        try {
+            context.getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(wifiObserver)
+        } catch (_: Exception) {
+        }
         stopDiscovery()
         super.onCleared()
     }
 
     companion object {
+        private const val LINK_CHECK_MS = 3_000L
+        /** Android usually announces the Wireless debugging port within this time. */
+        private const val ANNOUNCE_MS = 2000L
+        private const val WIRELESS_DEBUGGING_KEY = "adb_wifi_enabled"
         const val TAB_HOME = 0
         const val TAB_CONTROLLER = 1
-        const val TAB_CONNECTION = 2
-        const val TAB_SETTINGS = 3
+        const val TAB_SETTINGS = 2
+        /** From here on: pages without a tab of their own. */
+        const val TAB_CONNECTION = 3
         const val TAB_SUPPORT = 4
 
         const val REPO_URL = "https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation"

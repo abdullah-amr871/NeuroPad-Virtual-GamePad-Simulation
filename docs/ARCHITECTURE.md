@@ -21,8 +21,13 @@ shell in one of three ways and runs the driver there:
 | Mode | Transport | Class |
 | :--- | :--- | :--- |
 | Wireless debugging | ADB over TLS to `127.0.0.1:<random port>`, found through mDNS, paired with a six digit code | `AdbConnectionManager`, `AdbDiscovery`, `AdbPairingService` |
-| PC port 5555 | ADB to `127.0.0.1:5555` after `adb tcpip 5555` from a computer | `AdbConnectionManager` |
+| Port 5555 | ADB to `127.0.0.1:5555` after `tcpip:5555` from a computer, or from the app itself through Wireless debugging | `AdbConnectionManager` |
 | Root | `su` | `Shell` |
+
+The app can open port 5555 itself (the "Virtual PC", Android 11+). `PhoneVirtualPcHost` connects to
+Wireless debugging on `127.0.0.1`, sends the same `tcpip:5555` request a computer sends, checks that
+the port answers, connects there and stops. The link then belongs to the device, not to the option
+selected on the Connection page.
 
 `Shell` hides the difference. `DaemonInstaller` makes sure `/data/local/tmp/uinput_proto`
 matches the copy bundled in the APK (compared by size) and installs it if needed.
@@ -152,7 +157,7 @@ state, rumble levels, counters and the activity log.
 ## Testing
 
 - `app/src/test/.../core` covers the input path, the rumble path and the protocol.
-- `ScreenshotTest` renders all four screens on the JVM with Robolectric and Roborazzi
+- `ScreenshotTest` renders the screens on the JVM with Robolectric and Roborazzi
   (`./gradlew :app:testDebugUnitTest -Pscreenshots`), which also produces the images in
   `docs/screenshots`.
 - `daemon/test_json.c` tests the driver's JSON helpers on any host.

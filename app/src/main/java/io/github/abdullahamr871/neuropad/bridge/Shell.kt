@@ -1,6 +1,7 @@
 package io.github.abdullahamr871.neuropad.bridge
 
 import android.content.Context
+import android.os.Looper
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.muntashirakon.adb.AdbStream
 import java.io.ByteArrayOutputStream
@@ -120,11 +121,19 @@ class Shell(private val context: Context, val root: Boolean) {
     }
 
     companion object {
+        /**
+         * Closing goes over the network to adbd, which Android refuses on the main thread. The
+         * service can be ended there, and the process at the other end must still get to know.
+         */
         fun closeQuietly(closeable: AutoCloseable?) {
-            try {
-                closeable?.close()
-            } catch (_: Exception) {
+            if (closeable == null) return
+            val close = {
+                try {
+                    closeable.close()
+                } catch (_: Exception) {
+                }
             }
+            if (Looper.myLooper() == Looper.getMainLooper()) thread(name = "NeuroPad-Close") { close() } else close()
         }
 
         /** Asks `su` for a root shell; shows the superuser prompt on first use. */
