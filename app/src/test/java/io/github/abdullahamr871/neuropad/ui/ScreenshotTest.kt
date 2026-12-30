@@ -8,6 +8,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import io.github.abdullahamr871.neuropad.adb.VirtualPc
+import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeCounters
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
@@ -90,6 +92,17 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h1150dp-xhdpi")
     fun connection() = shot("connection") { ConnectionScreen(vm) }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1150dp-xhdpi")
+    fun virtualPc() {
+        vm.selectAccessMode(AccessMode.PORT_5555)
+        try {
+            shot("virtual_pc") { ConnectionScreen(vm) }
+        } finally {
+            VirtualPc.state.value = VirtualPc.State()
+        }
+    }
 
     @Test
     @Config(qualifiers = "w412dp-h1000dp-xhdpi")

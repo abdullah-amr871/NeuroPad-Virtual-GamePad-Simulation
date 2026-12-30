@@ -317,7 +317,7 @@ class BridgeSession(
             BridgeState.adb.value = AdbStatus.Failed(reason)
             throw IllegalStateException(
                 if (settings.accessMode == AccessMode.PORT_5555) {
-                    "ADB port 5555 is closed ($reason). Run the port activator from your computer again."
+                    "ADB port 5555 is closed ($reason). Open it again: Connection > Virtual PC, or the port activator on your computer."
                 } else {
                     "Could not reach Wireless debugging on port $port ($reason). Check that it is on and paired."
                 },

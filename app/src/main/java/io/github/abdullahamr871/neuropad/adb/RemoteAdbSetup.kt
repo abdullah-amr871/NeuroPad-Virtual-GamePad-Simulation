@@ -21,7 +21,7 @@ import java.util.concurrent.TimeoutException
 object RemoteAdbSetup {
 
     /** @return null on success, otherwise a reason the user can act on. */
-    fun openPort5555(context: Context, host: String, pairingPort: Int, code: String, connectPort: Int): String? {
+    fun openPort5555(context: Context, host: String, pairingPort: Int, code: String, connectPort: Int, device: String = "TV"): String? {
         val address = host.trim()
         if (!HOST.matches(address)) return "Enter the TV's IP address, for example 192.168.1.40."
         val manager = AdbConnectionManager.createSeparate(context)
@@ -43,12 +43,12 @@ object RemoteAdbSetup {
             val connected = try {
                 withTimeout(CONNECT_TIMEOUT_S) { manager.connect(address, connectPort) }
             } catch (_: TimeoutException) {
-                return "The TV did not answer at $address:$connectPort. Check the IP address and the port under \"IP address & Port\"."
+                return "The $device did not answer at $address:$connectPort. Check the IP address and the port under \"IP address & Port\"."
             } catch (e: Exception) {
                 return "Could not connect to $address:$connectPort (${e.message ?: e.javaClass.simpleName}). " +
-                    "Use the port shown under \"IP address & Port\" on the TV's Wireless debugging screen."
+                    "Use the port shown under \"IP address & Port\" on the $device's Wireless debugging screen."
             }
-            if (!connected) return "The TV refused the connection. Pair first."
+            if (!connected) return "The $device refused the connection. Pair first."
             step("Opening port 5555")
             val reply = try {
                 manager.openStream("tcpip:5555").use { stream ->
@@ -70,10 +70,10 @@ object RemoteAdbSetup {
                 // adbd restarts itself to listen on 5555, which can cut the stream short.
                 ""
             }
-            BridgeState.log("TV setup", reply.ifEmpty { "no reply, checking the port" })
+            BridgeState.log("Port 5555", reply.ifEmpty { "no reply, checking the port" })
             // Only a working connection on 5555 counts: 2.1.x reported success even when the
             // tcpip request had failed.
-            return verifyPort5555(context, address)
+            return verifyPort5555(context, address, device)
         } finally {
             try {
                 manager.close()
@@ -83,7 +83,7 @@ object RemoteAdbSetup {
     }
 
     /** adbd needs a moment to restart in TCP mode, so this tries for a few seconds. */
-    private fun verifyPort5555(context: Context, address: String): String? {
+    private fun verifyPort5555(context: Context, address: String, device: String): String? {
         var lastError = "no answer"
         repeat(VERIFY_ATTEMPTS) { attempt ->
             Thread.sleep(VERIFY_DELAY_MS)
@@ -105,8 +105,9 @@ object RemoteAdbSetup {
             }
             step("Port 5555 check ${attempt + 1} failed: $lastError")
         }
-        return "The TV accepted the request, but port 5555 did not open ($lastError). " +
-            "Some TVs block it; try again, or use \"Network debugging\" in the TV's Developer options if it has one."
+        return "The $device accepted the request, but port 5555 did not open ($lastError). " +
+            if (device == "TV") "Some TVs block it; try again, or use \"Network debugging\" in the TV's Developer options if it has one."
+            else "Some phones block it; try again, or keep using Wireless debugging."
     }
 
     private fun <T> withTimeout(seconds: Long, block: () -> T): T {
@@ -125,7 +126,7 @@ object RemoteAdbSetup {
     private const val VERIFY_ATTEMPTS = 4
     private const val VERIFY_DELAY_MS = 1500L
 
-    private fun step(text: String) = BridgeState.log("TV setup", text)
+    private fun step(text: String) = BridgeState.log("Port 5555", text)
 
     private val HOST = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}|[A-Za-z0-9.-]+\\.local")
 }

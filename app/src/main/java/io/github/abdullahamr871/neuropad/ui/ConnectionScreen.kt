@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdullahamr871.neuropad.adb.AdbPairingService
+import io.github.abdullahamr871.neuropad.adb.VirtualPc
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
@@ -61,7 +62,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                 vm.accessMode == AccessMode.WIRELESS_DEBUGGING,
             ) { vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING) }
             ModeOption(
-                "PC port 5555", "Any Android version. A computer opens the port after every reboot.",
+                "PC port 5555", "The built-in Virtual PC (Android 11+) or a computer opens the port after every reboot.",
                 vm.accessMode == AccessMode.PORT_5555,
             ) { vm.selectAccessMode(AccessMode.PORT_5555) }
             ModeOption(
@@ -159,7 +160,9 @@ fun ConnectionScreen(vm: AppViewModel) {
                     }
                 }
             }
-            AccessMode.PORT_5555 -> Panel(title = "Set up with a computer") {
+            AccessMode.PORT_5555 -> {
+                if (!vm.isTv && Build.VERSION.SDK_INT >= 30) VirtualPcPanel(vm, onTypeCode = { showPairDialog = true })
+                Panel(title = "Set up with a computer") {
                 if (vm.isTv) {
                     Hint("No computer? Open NeuroPad on your phone: Connection > \"Set up a TV from this phone\" opens port 5555 on this TV over Wi-Fi.")
                 }
@@ -172,6 +175,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                 }
                 TextButton(onClick = { vm.openUrl(AppViewModel.REPO_URL + "/releases/latest") }) {
                     Text("Get the one-click installer")
+                }
                 }
             }
             AccessMode.ROOT -> Panel(title = "Root mode") {
@@ -232,6 +236,66 @@ fun ConnectionScreen(vm: AppViewModel) {
             },
             dismissButton = { TextButton(onClick = { showPortDialog = false }) { Text("Cancel") } },
         )
+    }
+}
+
+/** Opens port 5555 on this phone, in the place of a computer; see [VirtualPc]. */
+@Composable
+private fun VirtualPcPanel(vm: AppViewModel, onTypeCode: () -> Unit) {
+    val pc by VirtualPc.state.collectAsStateWithLifecycle()
+    Panel(
+        title = "Virtual PC",
+        trailing = {
+            when {
+                pc.running -> Pill("running", Tone.WARN)
+                pc.phase == VirtualPc.Phase.DONE -> Pill("port 5555 open", Tone.GOOD)
+                pc.phase == VirtualPc.Phase.FAILED -> Pill("failed", Tone.BAD)
+                else -> Pill("off", Tone.IDLE)
+            }
+        },
+    ) {
+        Hint("Opens port 5555 on this phone without a computer or a cable, then switches itself off.")
+        if (!vm.onWifi && pc.phase != VirtualPc.Phase.DONE) {
+            Text("Connect to Wi-Fi first. It is only needed while the port is being opened.", color = Np.Amber, fontSize = 13.sp)
+        }
+        when (pc.phase) {
+            VirtualPc.Phase.OFF -> {
+                Step(1, "Connect to Wi-Fi and turn on Wireless debugging in Developer options.")
+                Step(2, "Tap Start Virtual PC. The first time, Android asks for a pairing code.")
+            }
+            VirtualPc.Phase.PAIRING -> {
+                Step(1, "In Developer options, tap the Wireless debugging text, then \"Pair device with pairing code\".")
+                Step(2, "Type the six digits into the NeuroPad notification, then come back here.")
+            }
+            VirtualPc.Phase.STARTING -> Hint("Starting")
+            VirtualPc.Phase.SEARCHING -> Hint("Looking for Wireless debugging on this phone")
+            VirtualPc.Phase.OPENING -> Hint("Opening port 5555")
+            VirtualPc.Phase.CONNECTING -> Hint("Connecting. If Android asks to allow debugging, tap Allow.")
+            VirtualPc.Phase.DONE -> Hint(
+                "Done, and the Virtual PC is off again. The port works without Wi-Fi until the phone restarts. " +
+                    "Other devices on your network can see it, but cannot use it unless you allow them.",
+            )
+            VirtualPc.Phase.FAILED -> Text(pc.message, color = Np.Red, fontSize = 13.sp)
+        }
+        when {
+            pc.running -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (pc.phase == VirtualPc.Phase.PAIRING) {
+                    OutlinedButton(onClick = onTypeCode, modifier = Modifier.weight(1f)) { Text("Type code here") }
+                }
+                OutlinedButton(onClick = vm::stopVirtualPc, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            }
+            pc.phase == VirtualPc.Phase.DONE ->
+                OutlinedButton(onClick = vm::closePort5555, modifier = Modifier.fillMaxWidth()) { Text("Close port 5555") }
+            else -> {
+                Button(onClick = { vm.startVirtualPc() }, modifier = Modifier.fillMaxWidth()) { Text("Start Virtual PC") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = vm::openDeveloperOptions, modifier = Modifier.weight(1f)) { Text("Developer options") }
+                    if (vm.paired && pc.phase == VirtualPc.Phase.FAILED) {
+                        OutlinedButton(onClick = { vm.startVirtualPc(pairAgain = true) }, modifier = Modifier.weight(1f)) { Text("Pair again") }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -259,7 +259,8 @@ class AdbPairingService : Service() {
                 state.value = State.PAIRED
                 message.value = ""
                 BridgeState.log("ADB", "Paired with Wireless debugging")
-                connectAfterPairing(manager, settings, connectPort)
+                // The Virtual PC makes its own connection and then restarts adbd.
+                if (!VirtualPc.state.value.running) connectAfterPairing(manager, settings, connectPort)
                 null
             } catch (e: Throwable) {
                 state.value = State.FAILED

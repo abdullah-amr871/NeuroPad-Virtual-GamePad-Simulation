@@ -20,6 +20,8 @@ import androidx.lifecycle.viewModelScope
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.adb.AdbDiscovery
 import io.github.abdullahamr871.neuropad.adb.AdbPairingService
+import io.github.abdullahamr871.neuropad.adb.PhoneVirtualPcHost
+import io.github.abdullahamr871.neuropad.adb.VirtualPc
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
@@ -36,6 +38,7 @@ import io.github.abdullahamr871.neuropad.adb.RemoteAdbSetup
 import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -259,14 +262,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 val ok = withContext(Dispatchers.IO) { Shell.hasRoot() }
                 busy = null
-                if (ok) applyAccessMode(mode) else say("Root access was not granted. Is this phone rooted?")
+                if (ok) {
+                    applyAccessMode(mode)
+                } else {
+                    say("Root access was not granted. Is this phone rooted?")
+                }
             }
         } else {
             applyAccessMode(mode)
         }
     }
 
-    private fun applyAccessMode(mode: AccessMode) {
+    /** @return the job that drops the old connection. */
+    private fun applyAccessMode(mode: AccessMode): Job {
         if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
         accessMode = mode
         settings.accessMode = mode
@@ -278,7 +286,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             startDiscovery()
         }
         // The old connection belongs to the other mode's port.
-        viewModelScope.launch(Dispatchers.IO) {
+        return viewModelScope.launch(Dispatchers.IO) {
             try {
                 AdbConnectionManager.get(context).disconnect()
             } catch (_: Throwable) {
@@ -338,6 +346,50 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun startNotificationPairing() {
         AdbPairingService.start(context)
         openDeveloperOptions()
+    }
+
+    private var virtualPc: Job? = null
+
+    /** Opens port 5555 on this phone without a computer. [pairAgain] when the phone forgot NeuroPad. */
+    fun startVirtualPc(pairAgain: Boolean = false) {
+        if (virtualPc?.isActive == true) return
+        if (pairAgain) {
+            settings.paired = false
+            paired = false
+        }
+        // Opening the port restarts the phone's ADB service, which would cut a running bridge off.
+        if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
+        val oldLinkClosed = applyAccessMode(AccessMode.PORT_5555)
+        VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.STARTING)
+        val host = PhoneVirtualPcHost(context) {
+            viewModelScope.launch { startNotificationPairing() }
+        }
+        virtualPc = viewModelScope.launch(Dispatchers.IO) {
+            oldLinkClosed.join()
+            VirtualPc(host).run { VirtualPc.state.value = it }
+            withContext(Dispatchers.Main) {
+                paired = settings.paired
+                if (VirtualPc.state.value.phase == VirtualPc.Phase.DONE) say("Port 5555 is open")
+            }
+        }
+    }
+
+    fun stopVirtualPc() {
+        virtualPc?.cancel()
+        virtualPc = null
+        AdbPairingService.cancel(context)
+        VirtualPc.state.value = VirtualPc.State()
+    }
+
+    fun closePort5555() {
+        if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
+        busy = "Closing port 5555"
+        viewModelScope.launch {
+            val error = withContext(Dispatchers.IO) { PhoneVirtualPcHost.closePort(context) }
+            busy = null
+            if (error == null) VirtualPc.state.value = VirtualPc.State()
+            say(if (error == null) "Port 5555 is closed" else "Could not close port 5555: $error")
+        }
     }
 
     private fun hasWifi(): Boolean = try {
