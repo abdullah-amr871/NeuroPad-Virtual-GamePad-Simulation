@@ -10,7 +10,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -76,7 +78,14 @@ class FirstUseTest {
         compose.onNodeWithText("Connect your gamepad").assertIsDisplayed()
         compose.onNodeWithText("Start setup").assertDoesNotExist()
 
+        compose.onNodeWithText("Not chosen").assertExists()
         BridgeState.usbDeviceName.value = "My Gamepad"
+        compose.onNodeWithText("Choose the controller type").assertIsDisplayed()
+        compose.onNodeWithText("Turn on").assertDoesNotExist()
+        compose.onNode(hasText("Choose") and hasClickAction()).assertIsDisplayed().performClick()
+        assertEquals(AppViewModel.TAB_CONTROLLER, opened)
+
+        vm.selectProfile(EmulationProfile.XBOX_360)
         compose.onNodeWithText("Ready to play").assertIsDisplayed()
         compose.onNodeWithText("Turn on").assertIsDisplayed().performClick()
         assertEquals(1, toggled)
@@ -89,6 +98,33 @@ class FirstUseTest {
         BridgeState.status.value = BridgeStatus.Failed("No gamepad found.")
         compose.onNodeWithText("No gamepad found.").assertIsDisplayed()
         compose.onNodeWithText("Try again").assertIsDisplayed()
+    }
+
+    /** No controller type is preselected, and it is a step that comes after the connection and the gamepad. */
+    @Test
+    fun theControllerTypeIsChosenByTheUser() {
+        val vm = AppViewModel(app)
+        var done = false
+        var page by mutableIntStateOf(0)
+        compose.setContent {
+            NeuroPadTheme { if (page == 0) ControllerScreen(vm, onDone = { done = true }) else HomeScreen(vm, onStart = {}, onNavigate = {}) }
+        }
+        compose.onAllNodes(isSelected()).assertCountEquals(0)
+        compose.onNodeWithText("Continue").assertDoesNotExist()
+        compose.onNodeWithText("Xbox 360").performScrollTo().performClick()
+        compose.onAllNodes(isSelected()).assertCountEquals(1)
+        compose.onNodeWithText("Continue").performScrollTo().performClick()
+        assertEquals(true, done)
+        assertEquals("stays chosen", true, AppViewModel(app).profileChosen)
+
+        page = 1 // chosen, but the first two steps are open: no tick yet
+        vm.onResume()
+        compose.waitUntil(5_000) { !vm.linkReady }
+        compose.onNodeWithText("Xbox 360").assertExists()
+        compose.onAllNodesWithContentDescription("Done").assertCountEquals(0)
+        BridgeState.adb.value = AdbStatus.Connected(5555)
+        BridgeState.usbDeviceName.value = "My Gamepad"
+        compose.onAllNodesWithContentDescription("Done").assertCountEquals(3)
     }
 
     /** The live test names the pressed buttons as the drawing does, or says that the game gets others. */
@@ -122,6 +158,8 @@ class FirstUseTest {
         BridgeState.adb.value = AdbStatus.Connected(5555)
         wholeButton("Open Bluetooth settings")
         BridgeState.usbDeviceName.value = "My Gamepad"
+        wholeButton("Choose")
+        vm.selectProfile(EmulationProfile.XBOX_360)
         wholeButton("Turn on")
         BridgeState.status.value = BridgeStatus.Running("pad")
         wholeButton("Turn off")

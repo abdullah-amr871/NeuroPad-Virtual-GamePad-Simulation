@@ -28,6 +28,9 @@ class Settings(context: Context) {
     private val mappingPrefs: SharedPreferences =
         context.applicationContext.getSharedPreferences("button_mapping_prefs", Context.MODE_PRIVATE)
 
+    /** Nothing is preselected: until the user has chosen, NeuroPad asks instead of turning on. */
+    val profileChosen: Boolean get() = prefs.contains("emulation_mode")
+
     var profile: EmulationProfile
         get() = EmulationProfile.fromId(prefs.getInt("emulation_mode", 0))
         set(value) = prefs.edit().putInt("emulation_mode", value.id).apply()

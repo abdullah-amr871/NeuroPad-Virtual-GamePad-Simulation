@@ -130,7 +130,7 @@ class MainActivity : ComponentActivity() {
                 val screen: @Composable () -> Unit = {
                     when (tab) {
                         AppViewModel.TAB_HOME -> HomeScreen(vm, onStart = ::startBridge, onNavigate = ::go)
-                        AppViewModel.TAB_CONTROLLER -> ControllerScreen(vm)
+                        AppViewModel.TAB_CONTROLLER -> ControllerScreen(vm, onDone = { tab = AppViewModel.TAB_HOME })
                         AppViewModel.TAB_CONNECTION ->
                             Page("Connection", back) { ConnectionScreen(vm, onDone = { tab = AppViewModel.TAB_HOME }) }
                         AppViewModel.TAB_SUPPORT -> Page("Support NeuroPad", back) { SupportScreen(vm) }

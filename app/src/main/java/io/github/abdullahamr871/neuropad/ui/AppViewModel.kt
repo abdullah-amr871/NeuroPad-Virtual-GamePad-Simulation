@@ -35,6 +35,7 @@ import io.github.abdullahamr871.neuropad.adb.VirtualPc
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
+import io.github.abdullahamr871.neuropad.bridge.BridgeStatus
 import io.github.abdullahamr871.neuropad.bridge.GamepadBridgeService
 import io.github.abdullahamr871.neuropad.bridge.Settings
 import io.github.abdullahamr871.neuropad.bridge.Shell
@@ -62,6 +63,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
 
     var profile by mutableStateOf(settings.profile); private set
+    var profileChosen by mutableStateOf(settings.profileChosen); private set
     var layoutMode by mutableStateOf(settings.layoutMode); private set
     var accessMode by mutableStateOf(settings.accessMode); private set
     var hotspotOffline by mutableStateOf(settings.hotspotOffline); private set
@@ -321,6 +323,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 navigate.tryEmit(TAB_CONNECTION)
             } else if (detectedPad == null) {
                 say("Connect your gamepad first, by USB or Bluetooth.")
+            } else if (!profileChosen) {
+                say("Choose what games should see first.")
+                navigate.tryEmit(TAB_CONTROLLER)
             } else if (!linked) {
                 findPortThenConnect(quiet = false, thenStart = true)
             } else {
@@ -335,9 +340,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val linkReady: Boolean get() = accessMode == AccessMode.ROOT || linkOpen
 
     fun selectProfile(value: EmulationProfile) {
-        if (value == profile) return
+        if (value == profile && profileChosen) return
         profile = value
         settings.profile = value
+        profileChosen = true
+        // Turning on had failed because this was still open, see GamepadBridgeService.
+        if (BridgeState.status.value is BridgeStatus.Failed) BridgeState.status.value = BridgeStatus.Stopped
         if (GamepadBridgeService.isRunning) {
             say("Games now see your gamepad as ${value.console}")
             GamepadBridgeService.restart(context)

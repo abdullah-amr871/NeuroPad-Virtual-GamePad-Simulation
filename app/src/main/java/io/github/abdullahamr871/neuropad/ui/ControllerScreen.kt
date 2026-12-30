@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +43,9 @@ import io.github.abdullahamr871.neuropad.core.LayoutMode
 
 /** The Gamepad tab: what games see, how the buttons are laid out, and a live test. */
 @Composable
-fun ControllerScreen(vm: AppViewModel) {
+fun ControllerScreen(vm: AppViewModel, onDone: () -> Unit = {}) {
+    // Chosen for the first time on this visit: then the way back to the next step is offered.
+    val asked = rememberSaveable { !vm.profileChosen }
     val state by BridgeState.physical.collectAsStateWithLifecycle()
     val mapped by BridgeState.mappedButtons.collectAsStateWithLifecycle()
     val status by BridgeState.status.collectAsStateWithLifecycle()
@@ -68,17 +71,19 @@ fun ControllerScreen(vm: AppViewModel) {
             // One row for each make.
             EmulationProfile.entries.groupBy { it.family }.values.forEach { family ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    family.forEach { ProfileTile(it, it == vm.profile, Modifier.weight(1f)) { vm.selectProfile(it) } }
+                    family.forEach { ProfileTile(it, vm.profileChosen && it == vm.profile, Modifier.weight(1f)) { vm.selectProfile(it) } }
                 }
             }
             Hint(
-                when (vm.profile) {
+                if (!vm.profileChosen) "Choose one. Xbox 360 works with the most games."
+                else when (vm.profile) {
                     EmulationProfile.XBOX_360 -> "Works with the most games. If a game does not rumble, try Xbox One."
                     EmulationProfile.XBOX_WIRELESS, EmulationProfile.XBOX_SERIES -> "Games show Xbox buttons."
                     EmulationProfile.DUALSHOCK4 -> "Games show PlayStation buttons. Rumble does not work on every phone."
                     EmulationProfile.DUALSENSE -> "Games show PlayStation buttons. Not every phone supports it."
                 },
             )
+            if (asked && vm.profileChosen) MainButton("Continue", onClick = onDone)
         }
 
         FoldingPanel("Button layout", summary = vm.layoutMode.label.substringBefore(" (")) {

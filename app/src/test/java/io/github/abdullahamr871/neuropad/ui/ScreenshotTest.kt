@@ -82,9 +82,24 @@ class ScreenshotTest {
         BridgeState.adb.value = AdbStatus.Disconnected
         BridgeState.usbDeviceName.value = null
         BridgeState.rumble.value = RumbleState()
-        val fresh = AppViewModel(ApplicationProvider.getApplicationContext<Application>())
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("virtualizer_settings", 0).edit().clear().commit()
+        val fresh = AppViewModel(app)
         fresh.onResume()
         shot("home_setup") { HomeScreen(fresh, onStart = {}, onNavigate = {}) }
+    }
+
+    /** Connected, and nothing chosen yet. Not used in the README. */
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun choosingTheType() {
+        BridgeState.status.value = BridgeStatus.Stopped
+        BridgeState.rumble.value = RumbleState()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("virtualizer_settings", 0).edit().clear().commit()
+        val fresh = AppViewModel(app)
+        shot("../../app/build/choose_home") { HomeScreen(fresh, onStart = {}, onNavigate = {}) }
+        shot("../../app/build/choose_type") { ControllerScreen(fresh) }
     }
 
     /** A small phone, held sideways in a gamepad. Not used in the README. */

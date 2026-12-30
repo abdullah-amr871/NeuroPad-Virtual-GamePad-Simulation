@@ -97,6 +97,12 @@ class GamepadBridgeService : Service() {
             shutDown()
             return
         }
+        if (!settings.profileChosen) { // from the Quick Settings tile; the app asks by itself
+            settings.bridgeEnabled = false
+            stopSession(BridgeStatus.Failed("Choose on the Gamepad tab what games should see."))
+            shutDown()
+            return
+        }
         acquireWakeLock()
         val s = BridgeSession(this, settings, ::onSessionLost, ::onGamepadGone)
         session = s

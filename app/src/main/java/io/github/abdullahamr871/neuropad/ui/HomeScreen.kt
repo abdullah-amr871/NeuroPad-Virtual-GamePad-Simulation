@@ -65,6 +65,7 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
     val linked = adb is AdbStatus.Connected || vm.linkReady
     val on = status is BridgeStatus.Running
     val openConnection = { onNavigate(AppViewModel.TAB_CONNECTION) }
+    val openTypes = { onNavigate(AppViewModel.TAB_CONTROLLER) }
 
     val now = when (val s = status) {
         is BridgeStatus.Running -> Now("NeuroPad is on", "Open your game and play.", null, Icons.Rounded.PowerSettingsNew, onStart)
@@ -76,6 +77,10 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
             pad == null -> Now(
                 "Connect your gamepad", "Plug it in, or pair it over Bluetooth.", "Open Bluetooth settings",
                 Icons.Rounded.SportsEsports, vm::openBluetoothSettings,
+            )
+            !vm.profileChosen -> Now(
+                "Choose the controller type", "Games see this controller and show its buttons.", "Choose",
+                Icons.Rounded.SportsEsports, openTypes,
             )
             else -> Now("Ready to play", "Turn NeuroPad on, then open your game.", "Turn on", Icons.Rounded.PowerSettingsNew, onStart)
         }
@@ -133,7 +138,11 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
                 if (linked) StepState.DONE else StepState.NOW, openConnection,
             )
             StepRow(2, "Gamepad", pad ?: "Not connected", if (pad != null) StepState.DONE else if (linked) StepState.NOW else StepState.LATER)
-            StepRow(3, "Acts as", vm.profile.console, StepState.DONE) { onNavigate(AppViewModel.TAB_CONTROLLER) }
+            // A step like the others: nothing is chosen in advance, and it is done after the two before it.
+            StepRow(
+                3, "Acts as", if (vm.profileChosen) vm.profile.console else "Not chosen",
+                if (!linked || pad == null) StepState.LATER else if (vm.profileChosen) StepState.DONE else StepState.NOW, openTypes,
+            )
         }
         if (on && (padRumble == false || padNote != null)) {
             Panel {

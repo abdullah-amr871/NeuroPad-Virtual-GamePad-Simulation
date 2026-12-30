@@ -255,7 +255,7 @@ class BridgeSession(
         val ids = "%04X:%04X".format(dev.vendorId, dev.productId)
         return if (dev.vendorId == UsbGamepadManager.VENDOR_NINTENDO && dev.productId == UsbGamepadManager.PID_SWITCH_PRO) {
             "The Switch Pro Controller needs a Switch controller driver that this device's system does not have. " +
-                "Try it over Bluetooth; wired support without that driver is planned for NeuroPad 2.2."
+                "Try it over Bluetooth; wired support without that driver is planned."
         } else {
             "$name ($ids) is connected in a mode NeuroPad can't read yet. If it has a mode switch, set it to " +
                 "XInput / Xbox (X) mode and reconnect it. Otherwise please send the report from Settings > Something not working?, " +
