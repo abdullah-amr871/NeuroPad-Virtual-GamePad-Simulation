@@ -279,6 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** @return the job that drops the old connection. */
     private fun applyAccessMode(mode: AccessMode): Job {
         if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
+        if (mode != AccessMode.VIRTUAL_PC && VirtualPc.state.value.running) stopVirtualPc()
         accessMode = mode
         settings.accessMode = mode
         if (mode != AccessMode.WIRELESS_DEBUGGING) {
@@ -327,7 +328,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         target != PhoneVirtualPcHost.PORT -> e.message ?: e.javaClass.simpleName
                         PhoneVirtualPcHost.portAnswers() ->
                             "Port 5555 is open, but the phone did not accept NeuroPad. If Android asks to allow debugging, tap Allow, then try again."
-                        hasVirtualPc -> "Port 5555 is closed. Tap Start Virtual PC to open it. No root or computer needed."
+                        hasVirtualPc -> "Port 5555 is closed. Run the activator on a computer, or choose Virtual PC to open it without one."
                         else -> "Port 5555 is closed. Open it from a computer first."
                     }
                 }
@@ -368,7 +369,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         // Opening the port restarts the phone's ADB service, which would cut a running bridge off.
         if (BridgeState.status.value.isActive) GamepadBridgeService.stop(context)
-        val oldLinkClosed = applyAccessMode(AccessMode.PORT_5555)
+        val oldLinkClosed = applyAccessMode(AccessMode.VIRTUAL_PC)
         VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.STARTING)
         val host = PhoneVirtualPcHost(context) {
             viewModelScope.launch { startNotificationPairing() }
@@ -439,6 +440,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         "Open Developer options from the system settings.",
         Intent(SystemSettings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
     )
+
+    /** Without notifications there is no box to type the pairing code into. */
+    fun openNotificationSettings() {
+        say("Allow notifications for NeuroPad: the pairing code is typed into one. Then start again.")
+        val intent = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(SystemSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(SystemSettings.EXTRA_APP_PACKAGE, context.packageName)
+        } else {
+            Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        }
+        launchFirst("Allow notifications for NeuroPad in the system settings.", intent)
+    }
 
     fun openHotspotSettings() = launchFirst(
         "Enable the mobile hotspot from the system settings.",

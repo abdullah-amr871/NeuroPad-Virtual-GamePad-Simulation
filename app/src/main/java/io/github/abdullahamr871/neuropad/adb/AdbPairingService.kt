@@ -39,8 +39,8 @@ class AdbPairingService : Service() {
         when (intent?.action) {
             ACTION_START -> startSearch()
             ACTION_CODE -> {
-                val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_CODE)?.toString()?.trim()
-                if (code.isNullOrEmpty()) finish() else pair(code)
+                val entry = PairingEntry.parse(RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_CODE)?.toString().orEmpty())
+                if (entry == null) showCodeNotification("That was not a 6 digit code") else pair(entry)
             }
             else -> finish()
         }
@@ -49,9 +49,13 @@ class AdbPairingService : Service() {
 
     private fun startSearch() {
         createChannel()
-        val notification = base("Looking for the pairing dialog")
+        // The code can be typed from the start: finding the port can take a while.
+        val notification = base("Enter the pairing code here")
             .setContentText("Open Developer options > Wireless debugging > Pair device with pairing code")
             .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(codeAction())
             .addAction(0, "Cancel", servicePendingIntent(ACTION_CANCEL, 3, mutable = false))
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
@@ -80,35 +84,48 @@ class AdbPairingService : Service() {
         discovery?.start()
     }
 
-    private fun showCodeNotification() {
+    private fun codeAction(): NotificationCompat.Action {
         val remoteInput = RemoteInput.Builder(KEY_CODE).setLabel("6 digit pairing code").build()
-        val action = NotificationCompat.Action.Builder(
+        return NotificationCompat.Action.Builder(
             0, "Enter pairing code", servicePendingIntent(ACTION_CODE, 2, mutable = true),
         ).addRemoteInput(remoteInput).build()
+    }
+
+    private fun showCodeNotification(title: String = "Pairing dialog found") {
         notify(
-            base("Pairing dialog found")
+            base(title)
                 .setContentText("Tap \"Enter pairing code\" and type the 6 digits shown in Settings.")
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .addAction(action)
+                .addAction(codeAction())
                 .build(),
         )
     }
 
-    private fun pair(code: String) {
-        val port = pairingPort
-        if (port == 0) {
-            fail("The pairing dialog was not found yet. Keep it open and try again.")
-            return
-        }
+    private fun pair(entry: PairingEntry) {
+        if (entry.port > 0) pairingPort = entry.port
         state.value = State.PAIRING
         notify(base("Pairing...").setProgress(0, 0, true).setOngoing(true).build())
         thread(name = "NeuroPad-Pairing") {
-            val result = pairNow(this, port, code, connectPort)
+            var waited = 0
+            while (pairingPort == 0 && waited < PORT_WAIT_MS) {
+                Thread.sleep(250)
+                waited += 250
+            }
+            val port = pairingPort
+            val result = if (port == 0) {
+                "The pairing port was not found. Try again and type the port and the code, for example: 43257 123456"
+            } else {
+                pairNow(this, port, entry.code, connectPort)
+            }
             if (result == null) {
                 notify(
                     base("Paired with Wireless debugging")
-                        .setContentText("Go back to NeuroPad and start the bridge.")
+                        .setContentText(
+                            if (VirtualPc.state.value.running) "Opening port 5555. Tap to go back to NeuroPad."
+                            else "Go back to NeuroPad and start the bridge.",
+                        )
+                        .setContentIntent(openApp())
                         .setAutoCancel(true).build(),
                     FINAL_NOTIFICATION_ID,
                 )
@@ -163,6 +180,11 @@ class AdbPairingService : Service() {
         return PendingIntent.getService(this, requestCode, intent, flags)
     }
 
+    private fun openApp(): PendingIntent? =
+        packageManager.getLaunchIntentForPackage(packageName)?.let {
+            PendingIntent.getActivity(this, 4, it, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(CHANNEL_ID, "Wireless debugging pairing", NotificationManager.IMPORTANCE_HIGH)
@@ -176,6 +198,7 @@ class AdbPairingService : Service() {
         const val ACTION_CANCEL = "io.github.abdullahamr871.neuropad.action.PAIR_CANCEL"
         private const val KEY_CODE = "pairing_code"
         private const val CHANNEL_ID = "neuropad_pairing"
+        private const val PORT_WAIT_MS = 10_000
         private const val NOTIFICATION_ID = 2802
         private const val FINAL_NOTIFICATION_ID = 2803
 

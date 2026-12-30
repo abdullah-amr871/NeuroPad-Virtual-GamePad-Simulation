@@ -1,5 +1,6 @@
 package io.github.abdullahamr871.neuropad.ui
 
+import android.Manifest
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +39,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
 import io.github.abdullahamr871.neuropad.adb.AdbPairingService
 import io.github.abdullahamr871.neuropad.adb.VirtualPc
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
@@ -51,18 +57,32 @@ fun ConnectionScreen(vm: AppViewModel) {
     var showPairDialog by remember { mutableStateOf(false) }
     var showPortDialog by remember { mutableStateOf(false) }
 
+    var otherDevice by rememberSaveable { mutableStateOf(false) }
+    val withNotifications = rememberNotificationGate(vm)
+
     TwoPane(first = {
-        Panel(title = "How NeuroPad gets system access") {
+        if (!vm.isTv) {
+            Panel(title = "1. Which device do you play on?") {
+                ModeOption("This phone", "The gamepad is connected to this phone.", !otherDevice) { otherDevice = false }
+                ModeOption("A TV or TV box", "This phone prepares the TV over Wi-Fi.", otherDevice) { otherDevice = true }
+            }
+        }
+        if (!otherDevice) Panel(title = if (vm.isTv) "How do you want to connect?" else "2. How do you want to connect?") {
             Hint(
-                "Creating a virtual controller needs the rights of the Android shell user. " +
-                    "Pick the way that suits your phone. Nothing leaves the device: the app only talks to 127.0.0.1.",
+                "A virtual controller needs shell rights. Pick one way to get them; only Root needs a rooted device.",
             )
             ModeOption(
                 "Wireless debugging", "Android 11 or newer. Pair once, no computer needed.",
                 vm.accessMode == AccessMode.WIRELESS_DEBUGGING,
             ) { vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING) }
+            if (vm.hasVirtualPc) {
+                ModeOption(
+                    "Virtual PC", "Android 11 or newer. Opens port 5555 by itself: no computer, cable or root. Then works without Wi-Fi.",
+                    vm.accessMode == AccessMode.VIRTUAL_PC,
+                ) { vm.selectAccessMode(AccessMode.VIRTUAL_PC) }
+            }
             ModeOption(
-                "PC port 5555", "The built-in Virtual PC (Android 11+) or a computer opens the port after every reboot.",
+                "PC port 5555", "Any Android version. A computer opens the port after every reboot.",
                 vm.accessMode == AccessMode.PORT_5555,
             ) { vm.selectAccessMode(AccessMode.PORT_5555) }
             ModeOption(
@@ -71,12 +91,8 @@ fun ConnectionScreen(vm: AppViewModel) {
             ) { vm.selectAccessMode(AccessMode.ROOT) }
         }
 
-        // Above the ADB link: Connect only works once the port is open.
-        if (vm.accessMode == AccessMode.PORT_5555 && vm.hasVirtualPc) {
-            VirtualPcPanel(vm, onTypeCode = { showPairDialog = true })
-        }
-
-        if (vm.accessMode != AccessMode.ROOT) {
+        // The Virtual PC connects by itself, so it needs no Connect button.
+        if (!otherDevice && (vm.accessMode == AccessMode.WIRELESS_DEBUGGING || vm.accessMode == AccessMode.PORT_5555)) {
             Panel(
                 title = "ADB link",
                 trailing = {
@@ -101,7 +117,7 @@ fun ConnectionScreen(vm: AppViewModel) {
         }
 
     }, second = {
-        when (vm.accessMode) {
+        if (otherDevice) TvSetupPanel(vm) else when (vm.accessMode) {
             AccessMode.WIRELESS_DEBUGGING -> {
                 Panel(
                     title = "Pair with Wireless debugging",
@@ -121,7 +137,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                         Text(
                             "On a TV the pairing code disappears as soon as you leave the dialog, and TVs show no " +
                                 "notification to type it into. Set the TV up from a phone instead: open NeuroPad on the " +
-                                "phone, Connection > \"Set up a TV from this phone\", then choose PC port 5555 here.",
+                                "phone, Connection > \"A TV or TV box\", then choose PC port 5555 here.",
                             color = Np.Amber, fontSize = 13.sp,
                         )
                     }
@@ -136,7 +152,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                         AdbPairingService.State.FAILED -> Text(pairingMessage, color = Np.Red, fontSize = 13.sp)
                         else -> Unit
                     }
-                    Button(onClick = vm::startNotificationPairing, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { withNotifications(vm::startNotificationPairing) }, modifier = Modifier.fillMaxWidth()) {
                         Text("Start pairing")
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -165,9 +181,10 @@ fun ConnectionScreen(vm: AppViewModel) {
                     }
                 }
             }
-            AccessMode.PORT_5555 -> Panel(title = if (vm.hasVirtualPc) "Or use a computer" else "Set up with a computer") {
+            AccessMode.VIRTUAL_PC -> VirtualPcPanel(vm, withNotifications, onTypeCode = { showPairDialog = true })
+            AccessMode.PORT_5555 -> Panel(title = "Set up with a computer") {
                 if (vm.isTv) {
-                    Hint("No computer? Open NeuroPad on your phone: Connection > \"Set up a TV from this phone\" opens port 5555 on this TV over Wi-Fi.")
+                    Hint("No computer? Open NeuroPad on your phone: Connection > \"A TV or TV box\" opens port 5555 on this TV over Wi-Fi.")
                 }
                 Step(1, "Enable USB debugging and connect the phone to a computer.")
                 Step(2, "Run the one-click installer, or the activator script, on the computer.")
@@ -185,7 +202,6 @@ fun ConnectionScreen(vm: AppViewModel) {
                 Hint("Keep NeuroPad allowed in your root manager (Magisk, KernelSU, APatch).")
             }
         }
-        if (!vm.isTv) TvSetupPanel(vm)
     })
 
     if (showPairDialog) {
@@ -241,59 +257,94 @@ fun ConnectionScreen(vm: AppViewModel) {
     }
 }
 
+/**
+ * Runs an action that needs the pairing notification, asking for the permission first. On
+ * Android 13+ a fresh install may not show notifications, so the code box stayed invisible.
+ */
+@Composable
+private fun rememberNotificationGate(vm: AppViewModel): (() -> Unit) -> Unit {
+    val context = LocalContext.current
+    var waiting by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val action = waiting
+        waiting = null
+        if (granted) action?.invoke() else vm.openNotificationSettings()
+    }
+    return { action ->
+        when {
+            NotificationManagerCompat.from(context).areNotificationsEnabled() -> action()
+            Build.VERSION.SDK_INT >= 33 -> {
+                waiting = action
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+            else -> vm.openNotificationSettings()
+        }
+    }
+}
+
+private const val DONE_TEXT = "Port 5555 is open and the Virtual PC is off again. It works without Wi-Fi until the phone restarts. " +
+    "Other devices on your network can see the port, but cannot use it unless you allow them."
+
 /** Opens port 5555 on this phone, in the place of a computer; see [VirtualPc]. */
 @Composable
-private fun VirtualPcPanel(vm: AppViewModel, onTypeCode: () -> Unit) {
+private fun VirtualPcPanel(vm: AppViewModel, withNotifications: (() -> Unit) -> Unit, onTypeCode: () -> Unit) {
     val pc by VirtualPc.state.collectAsStateWithLifecycle()
+    val adb by BridgeState.adb.collectAsStateWithLifecycle()
+    val connected = !pc.running && adb is AdbStatus.Connected
     Panel(
         title = "Virtual PC",
         trailing = {
             when {
                 pc.running -> Pill("running", Tone.WARN)
-                pc.phase == VirtualPc.Phase.DONE -> Pill("port 5555 open", Tone.GOOD)
+                connected -> Pill("connected, port 5555", Tone.GOOD)
                 pc.phase == VirtualPc.Phase.FAILED -> Pill("failed", Tone.BAD)
                 else -> Pill("off", Tone.IDLE)
             }
         },
     ) {
         Hint("Opens port 5555 on this phone without a computer or a cable, then switches itself off.")
-        if (!vm.onWifi && pc.phase != VirtualPc.Phase.DONE) {
+        if (!vm.onWifi && !connected) {
             Text("Connect to Wi-Fi first. It is only needed while the port is being opened.", color = Np.Amber, fontSize = 13.sp)
         }
-        when (pc.phase) {
-            VirtualPc.Phase.OFF -> {
+        if (connected) {
+            Hint(DONE_TEXT)
+        } else when (pc.phase) {
+            VirtualPc.Phase.OFF, VirtualPc.Phase.DONE -> {
                 Step(1, "Connect to Wi-Fi and turn on Wireless debugging in Developer options.")
                 Step(2, "Tap Start Virtual PC. The first time, Android asks for a pairing code.")
             }
             VirtualPc.Phase.PAIRING -> {
                 Step(1, "In Developer options, tap the Wireless debugging text, then \"Pair device with pairing code\".")
-                Step(2, "Type the six digits into the NeuroPad notification, then come back here.")
+                Step(2, "Leave the code on screen, pull down your notifications, tap Enter pairing code on NeuroPad's and type the six digits. The port is found for you.")
             }
             VirtualPc.Phase.STARTING -> Hint("Starting")
             VirtualPc.Phase.SEARCHING -> Hint("Looking for Wireless debugging on this phone")
             VirtualPc.Phase.OPENING -> Hint("Opening port 5555")
             VirtualPc.Phase.CONNECTING -> Hint("Connecting. If Android asks to allow debugging, tap Allow.")
-            VirtualPc.Phase.DONE -> Hint(
-                "Done, and the Virtual PC is off again. The port works without Wi-Fi until the phone restarts. " +
-                    "Other devices on your network can see it, but cannot use it unless you allow them.",
-            )
             VirtualPc.Phase.FAILED -> Text(pc.message, color = Np.Red, fontSize = 13.sp)
         }
         when {
-            pc.running -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pc.running -> {
                 if (pc.phase == VirtualPc.Phase.PAIRING) {
-                    OutlinedButton(onClick = onTypeCode, modifier = Modifier.weight(1f)) { Text("Type code here") }
+                    Button(onClick = vm::openDeveloperOptions, modifier = Modifier.fillMaxWidth()) { Text("Open Developer options") }
                 }
-                OutlinedButton(onClick = vm::stopVirtualPc, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                OutlinedButton(onClick = vm::stopVirtualPc, modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                if (pc.phase == VirtualPc.Phase.PAIRING) {
+                    TextButton(onClick = onTypeCode) { Text("No notification? Type the code here (split screen)") }
+                }
             }
-            pc.phase == VirtualPc.Phase.DONE ->
+            connected ->
                 OutlinedButton(onClick = vm::closePort5555, modifier = Modifier.fillMaxWidth()) { Text("Close port 5555") }
             else -> {
-                Button(onClick = { vm.startVirtualPc() }, modifier = Modifier.fillMaxWidth()) { Text("Start Virtual PC") }
+                Button(
+                    // Only pairing needs the notification; later runs do not.
+                    onClick = { if (vm.paired) vm.startVirtualPc() else withNotifications { vm.startVirtualPc() } },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Start Virtual PC") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = vm::openDeveloperOptions, modifier = Modifier.weight(1f)) { Text("Developer options") }
                     if (vm.paired && pc.phase == VirtualPc.Phase.FAILED) {
-                        OutlinedButton(onClick = { vm.startVirtualPc(pairAgain = true) }, modifier = Modifier.weight(1f)) { Text("Pair again") }
+                        OutlinedButton(onClick = { withNotifications { vm.startVirtualPc(pairAgain = true) } }, modifier = Modifier.weight(1f)) { Text("Pair again") }
                     }
                 }
             }
@@ -311,7 +362,7 @@ private fun TvSetupPanel(vm: AppViewModel) {
     var pairPort by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var connectPort by remember { mutableStateOf("") }
-    Panel(title = "Set up a TV from this phone") {
+    Panel(title = "2. Open port 5555 on the TV") {
         Hint("For Android TV and TV boxes, which cannot show the pairing code and NeuroPad at the same time. Phone and TV must be on the same Wi-Fi.")
         Step(1, "On the TV: Developer options > Wireless debugging > on (the TV needs Wi-Fi for this).")
         Step(2, "Open \"Pair device with pairing code\" on the TV and leave that dialog open.")

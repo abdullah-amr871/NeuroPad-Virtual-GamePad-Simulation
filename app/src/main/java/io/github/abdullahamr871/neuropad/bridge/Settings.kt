@@ -11,11 +11,16 @@ enum class AccessMode(val label: String) {
     /** Android 11+: pair once with Wireless debugging, the port is found automatically. */
     WIRELESS_DEBUGGING("Wireless debugging"),
 
+    /** Android 11+: NeuroPad opens port 5555 on its own phone, in the place of a computer. */
+    VIRTUAL_PC("Virtual PC"),
+
     /** `adb tcpip 5555` was run from a computer (the one-click installer does this). */
     PORT_5555("PC port 5555"),
 
     /** Rooted phone: run the daemon through `su`. */
-    ROOT("Root"),
+    ROOT("Root");
+
+    val usesPort5555: Boolean get() = this == VIRTUAL_PC || this == PORT_5555
 }
 
 /**
@@ -38,12 +43,15 @@ class Settings(context: Context) {
     var accessMode: AccessMode
         get() = when {
             prefs.getBoolean("use_root", false) -> AccessMode.ROOT
-            prefs.getBoolean("use_port_5555", false) -> AccessMode.PORT_5555
+            prefs.getBoolean("use_port_5555", false) ->
+                if (prefs.getBoolean("use_virtual_pc", false)) AccessMode.VIRTUAL_PC else AccessMode.PORT_5555
             else -> AccessMode.WIRELESS_DEBUGGING
         }
         set(value) = prefs.edit()
             .putBoolean("use_root", value == AccessMode.ROOT)
-            .putBoolean("use_port_5555", value == AccessMode.PORT_5555)
+            // Both use the same port, and versions without the Virtual PC only know this key.
+            .putBoolean("use_port_5555", value.usesPort5555)
+            .putBoolean("use_virtual_pc", value == AccessMode.VIRTUAL_PC)
             .apply()
 
     /** Wireless debugging over the phone's own hotspot, for use without any Wi-Fi network. */
@@ -57,7 +65,7 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putInt("adb_port", value).apply()
 
     /** Port to use for the current access mode, 0 when it still has to be discovered. */
-    val adbPort: Int get() = if (accessMode == AccessMode.PORT_5555) 5555 else wirelessPort
+    val adbPort: Int get() = if (accessMode.usesPort5555) 5555 else wirelessPort
 
     var paired: Boolean
         get() = prefs.getBoolean("adb_paired", false)
