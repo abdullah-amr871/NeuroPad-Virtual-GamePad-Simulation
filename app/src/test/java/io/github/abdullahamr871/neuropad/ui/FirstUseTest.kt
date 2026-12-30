@@ -24,6 +24,8 @@ import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
 import io.github.abdullahamr871.neuropad.bridge.BridgeStatus
 import io.github.abdullahamr871.neuropad.bridge.RumbleState
+import io.github.abdullahamr871.neuropad.core.Buttons
+import io.github.abdullahamr871.neuropad.core.EmulationProfile
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,6 +55,7 @@ class FirstUseTest {
         BridgeState.adb.value = AdbStatus.Disconnected
         BridgeState.usbDeviceName.value = null
         BridgeState.rumble.value = RumbleState()
+        BridgeState.mappedButtons.value = 0
     }
 
     /** Each moment has one title and at most one main button, in the order things are done. */
@@ -86,6 +89,21 @@ class FirstUseTest {
         BridgeState.status.value = BridgeStatus.Failed("No gamepad found.")
         compose.onNodeWithText("No gamepad found.").assertIsDisplayed()
         compose.onNodeWithText("Try again").assertIsDisplayed()
+    }
+
+    /** The live test names the pressed buttons as the drawing does, or says that the game gets others. */
+    @Test
+    fun theTestSaysWhatWasPressed() {
+        val vm = AppViewModel(app)
+        BridgeState.status.value = BridgeStatus.Running("pad")
+        BridgeState.mappedButtons.value = (1 shl Buttons.A) or (1 shl Buttons.RB)
+        compose.setContent { NeuroPadTheme { ControllerScreen(vm) } }
+        vm.selectProfile(EmulationProfile.XBOX_WIRELESS)
+        compose.onNodeWithText("You pressed: A + RB").assertExists()
+        vm.selectProfile(EmulationProfile.DUALSENSE)
+        compose.onNodeWithText("In the game: Cross + R1").assertExists()
+        BridgeState.mappedButtons.value = 0
+        compose.onNodeWithText("Press any button. Yours may look different.").assertExists()
     }
 
     /** Held sideways in a gamepad, a small phone must still show the whole button without scrolling. */

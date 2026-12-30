@@ -88,8 +88,8 @@ private fun DrawScope.drawGamepad(state: PadState, text: TextMeasurer) {
         drawRoundRect(Line, Offset(left, 38f), Size(70f, 14f), CornerRadius(7f), style = outline)
         label(names.second, Offset(left + 35f, 45f), ink(bumper))
     }
-    shoulder(false, state.lt, Buttons.LT, Buttons.LB, "L2" to "L1")
-    shoulder(true, state.rt, Buttons.RT, Buttons.RB, "R2" to "R1")
+    shoulder(false, state.lt, Buttons.LT, Buttons.LB, "LT" to "LB")
+    shoulder(true, state.rt, Buttons.RT, Buttons.RB, "RT" to "RB")
 
     // Body: two grips joined by the phone holder.
     val body = Path().apply {

@@ -133,7 +133,7 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
                 if (linked) StepState.DONE else StepState.NOW, openConnection,
             )
             StepRow(2, "Gamepad", pad ?: "Not connected", if (pad != null) StepState.DONE else if (linked) StepState.NOW else StepState.LATER)
-            StepRow(3, "Games see", vm.profile.console, StepState.DONE) { onNavigate(AppViewModel.TAB_CONTROLLER) }
+            StepRow(3, "Acts as", vm.profile.console, StepState.DONE) { onNavigate(AppViewModel.TAB_CONTROLLER) }
         }
         if (on && (padRumble == false || padNote != null)) {
             Panel {

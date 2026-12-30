@@ -106,8 +106,14 @@ fun ControllerScreen(vm: AppViewModel) {
             GamepadView(state)
             if (on) {
                 val pressed = names.filterIndexed { i, _ -> mapped and (1 shl i) != 0 }
+                // The drawing has the pressed buttons; games get others after a layout change or as a PlayStation pad.
+                val same = vm.layoutMode == LayoutMode.DEFAULT && vm.profile.family == EmulationProfile.Family.XBOX
                 Text(
-                    if (pressed.isEmpty()) "Press any button. Yours may look different." else "Games see " + pressed.joinToString(" + "),
+                    when {
+                        pressed.isEmpty() -> "Press any button. Yours may look different."
+                        same -> "You pressed: " + pressed.joinToString(" + ")
+                        else -> "In the game: " + pressed.joinToString(" + ")
+                    },
                     fontSize = 15.sp, fontWeight = FontWeight.Medium,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
