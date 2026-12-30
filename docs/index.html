@@ -7,7 +7,7 @@
 <meta name="description" content="USB gamepad not vibrating on Android? NeuroPad is a free, open-source app that brings rumble back to USB-C controllers like the GameSir G8 Plus and Razer Kishi Ultra. No root needed.">
 <link rel="canonical" href="https://abdullah-amr871.github.io/NeuroPad-Virtual-GamePad-Simulation/">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<meta name="theme-color" content="#0A0E18">
+<meta name="theme-color" content="#0E1326">
 <meta name="google-site-verification" content="v-e2VivRKB42iPbw9rRiCvz5wMCIyj-IYjhPpf8x9hA">
 
 <meta property="og:type" content="website">
@@ -33,7 +33,7 @@
   "description": "Brings rumble (vibration) back to USB gamepads on Android by showing games a virtual Xbox or PlayStation controller. No root needed.",
   "url": "https://abdullah-amr871.github.io/NeuroPad-Virtual-GamePad-Simulation/",
   "downloadUrl": "https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/latest",
-  "softwareVersion": "2.0.4",
+  "softwareVersion": "3.0.0",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -47,11 +47,13 @@
   "@type": "FAQPage",
   "mainEntity": [
     { "@type": "Question", "name": "Why does my USB controller not vibrate on Android?",
-      "acceptedAnswer": { "@type": "Answer", "text": "Android passes the buttons of most USB gamepads to games, but not rumble. NeuroPad fixes this by showing games a virtual Xbox or PlayStation controller that Android fully supports and sending every rumble back to the motors of your USB gamepad." } },
+      "acceptedAnswer": { "@type": "Answer", "text": "Android passes the buttons of most USB gamepads to games, but not rumble. NeuroPad shows games a virtual Xbox or PlayStation controller that Android fully supports and sends the rumble back to the motors of your USB gamepad." } },
     { "@type": "Question", "name": "Does NeuroPad need root?",
-      "acceptedAnswer": { "@type": "Answer", "text": "No. NeuroPad uses Android's Wireless debugging (Android 11+) or a one-click PC installer. Rooted phones are supported too, but root is optional." } },
+      "acceptedAnswer": { "@type": "Answer", "text": "No. On Android 11 and newer the phone sets it up by itself, through Android's Wireless debugging. On older versions a computer does it once per restart. Rooted phones are supported too." } },
+    { "@type": "Question", "name": "Do I need a computer or Wi-Fi?",
+      "acceptedAnswer": { "@type": "Answer", "text": "Not on Android 11 and newer. NeuroPad opens port 5555 on the phone itself. That needs Wi-Fi for a moment; afterwards you play without Wi-Fi until the phone restarts." } },
     { "@type": "Question", "name": "Which controllers work with NeuroPad?",
-      "acceptedAnswer": { "@type": "Answer", "text": "XInput (Xbox-mode) USB gamepads with rumble motors, and since 2.1 Bluetooth gamepads. Confirmed on the GameSir G8 Plus (MFi) and Razer Kishi Ultra; GameSir, Razer, 8BitDo, Flydigi and Xbox USB controllers should work too." } },
+      "acceptedAnswer": { "@type": "Answer", "text": "For rumble: XInput (Xbox-mode) USB gamepads with rumble motors. Confirmed on the GameSir G8 Plus (MFi), Razer Kishi Ultra and Spinbot Arcade. Bluetooth gamepads work for buttons and sticks; their rumble needs the USB cable unless the phone is rooted." } },
     { "@type": "Question", "name": "My gamepad has no rumble motors. Can the phone vibrate instead?",
       "acceptedAnswer": { "@type": "Answer", "text": "Yes. Turn on Settings > Vibrate the phone too, and game rumble also plays on the phone's own vibration motor." } },
     { "@type": "Question", "name": "Is NeuroPad free and safe?",
@@ -61,116 +63,290 @@
 </script>
 
 <style>
-:root{--bg:#0E1326;--card:#171E38;--line:#2C3660;--text:#F2F4FB;--muted:#A8B2D1;--purple:#8F73FF;--cyan:#2CD5EE;--green:#3DDC97}
+@font-face{font-family:Rubik;font-weight:400;font-display:swap;src:url(fonts/rubik_regular.woff2) format("woff2")}
+@font-face{font-family:Rubik;font-weight:500;font-display:swap;src:url(fonts/rubik_medium.woff2) format("woff2")}
+@font-face{font-family:Rubik;font-weight:600;font-display:swap;src:url(fonts/rubik_semibold.woff2) format("woff2")}
+/* The colours of the app: violet is the heavy motor on the left, cyan the light one on the right. */
+:root{--bg:#0E1326;--panel:#171E38;--raised:#232C50;--line:#2C3660;--text:#F2F4FB;--dim:#A8B2D1;--heavy:#8F73FF;--light:#2CD5EE;--action:#6A4DF5}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--text);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,Inter,sans-serif;
-  background-image:radial-gradient(900px 600px at 85% -10%,#2B1F6B66,transparent 70%),radial-gradient(800px 500px at -10% 30%,#0E5E7A44,transparent 70%)}
-a{color:#B9A8FF}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-header.hero{padding:72px 0 40px;text-align:center}
-.hero img.logo{width:96px;height:96px}
-h1{font-size:clamp(32px,6vw,56px);line-height:1.1;margin:18px 0 14px;letter-spacing:-.02em}
-h1 .g{background:linear-gradient(90deg,#9D86FF,#22D3EE);-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{font-size:clamp(18px,2.4vw,21px);color:var(--muted);max-width:760px;margin:0 auto}
-.cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:30px 0 10px}
-.btn{display:inline-block;padding:14px 26px;border-radius:999px;font-weight:700;text-decoration:none}
-.btn.primary{background:#6A4DF5;color:#fff}
-.btn.ghost{border:1.5px solid var(--line);color:var(--text)}
-.chips{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
-.chip{font-size:14px;padding:6px 14px;border-radius:999px;background:#1B2438;border:1px solid var(--line)}
-.chip.ok{color:var(--green);border-color:#1F5A4B;background:#0F2A26}
-.shots{display:flex;gap:14px;justify-content:safe center;margin:34px 0 10px;overflow-x:auto;padding-bottom:6px}
-.shots img{width:200px;border-radius:22px;border:6px solid #1C2336;flex:none}
-section{padding:40px 0}
-h2{font-size:clamp(26px,4vw,34px);margin:0 0 18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
-.card h3{margin:0 0 6px;font-size:19px}
-.card p{margin:0;color:var(--muted)}
-ol.steps{padding-left:22px}
-ol.steps li{margin-bottom:10px}
-details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 20px;margin-bottom:12px}
-summary{cursor:pointer;font-weight:700}
-details p{color:var(--muted);margin:10px 0 0}
-table{width:100%;border-collapse:collapse}
-td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600}
-footer{padding:40px 0 60px;color:var(--muted);font-size:14px;text-align:center}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.6 Rubik,system-ui,sans-serif}
+a{color:#B7A6FF;text-underline-offset:3px}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--light);outline-offset:3px;border-radius:8px}
+.wrap{max-width:1120px;margin-inline:auto;padding-inline:24px}
+h1,h2,h3{font-weight:600;line-height:1.15;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,38px);margin-bottom:16px}
+h3{font-size:20px;line-height:1.3}
+p{margin:0 0 16px;max-width:68ch;text-wrap:pretty}
+.dim{color:var(--dim)}
+
+nav{display:flex;align-items:center;gap:26px;padding-top:22px;padding-bottom:22px}
+nav a{color:var(--dim);text-decoration:none;font-weight:500;font-size:16px}
+nav a:hover{color:var(--text)}
+nav .brand{display:flex;align-items:center;gap:12px;color:var(--text);font-weight:600;font-size:20px;margin-right:auto}
+
+/* The page opens as the logo: a phone held between two grips. */
+.hero{--g:min(22.5vw,300px);max-width:1360px;margin:0 auto;padding:26px 24px 60px}
+.pad{display:grid;grid-template-columns:var(--g) minmax(0,1fr) var(--g);gap:10px;align-items:start}
+.grip{display:block;width:100%;height:auto;overflow:visible}
+.arc{fill:none;stroke-width:1.5;stroke-linecap:round;opacity:.55}
+.arc+.arc{opacity:.28}
+.phone{background:#fff;color:var(--bg);border-radius:34px;margin-top:calc(var(--g)*.039);min-height:calc(var(--g)*.922);padding:clamp(22px,2.5vw,38px);display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.phone h1{font-size:clamp(30px,3.7vw,50px);letter-spacing:-.015em}
+.phone p{color:#3A4468;font-size:clamp(16px,1.35vw,19px);margin:14px 0 22px;max-width:52ch}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:14px 24px;border-radius:18px;font-weight:600;text-decoration:none;background:var(--action);color:#fff}
+.btn:hover{background:#5A3DE6}
+.btn.second{background:#E9ECF7;color:var(--bg)}
+.btn.second:hover{background:#DCE1F3}
+.motors{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px;margin:26px calc(var(--g) + 10px) 0;text-align:center;color:var(--dim);font-size:16px}
+.motors button{font:600 16px Rubik,system-ui,sans-serif;color:var(--text);background:var(--raised);border:0;border-radius:16px;padding:12px 22px;cursor:pointer}
+.motors button:hover{background:#2D3866}
+.motors span{flex-basis:100%}
+.small-art{display:none}
+@keyframes shake{0%,100%{transform:none}20%{transform:translate(-4px,2px) rotate(-.6deg)}40%{transform:translate(4px,-2px) rotate(.6deg)}60%{transform:translate(-3px,-1px)}80%{transform:translate(3px,1px)}}
+.on-heavy .l,.on-light .r{animation:shake .11s linear infinite}
+.on-heavy .l .arc,.on-light .r .arc{opacity:1}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.on-heavy .l,.on-light .r{animation:none}}
+
+section{padding:56px 0}
+.why{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 64px}
+.why h2{grid-column:1/-1;margin:0}
+.path{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;grid-column:1/-1}
+.path li{background:var(--panel);padding:20px 22px;color:var(--dim);font-size:16px;line-height:1.45}
+.path li:first-child{border-radius:22px 6px 6px 22px}.path li:last-child{border-radius:6px 22px 22px 6px}
+.path b{display:block;color:var(--text);font-weight:600;font-size:18px;margin-bottom:4px}
+
+.steps{list-style:none;margin:34px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:44px;counter-reset:s}
+.steps li{counter-increment:s}
+.steps h3::before{content:counter(s);display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--action);font-size:17px;margin-right:12px}
+.steps p{color:var(--dim);margin:10px 0 22px}
+.steps img{display:block;width:100%;height:440px;object-fit:cover;object-position:top;border-radius:30px 30px 0 0;border:8px solid var(--raised);border-bottom:0}
+
+.news{background:var(--panel)}
+.news ul{list-style:none;margin:26px 0 0;padding:0;columns:2;column-gap:64px}
+.news li{break-inside:avoid;margin-bottom:24px;color:var(--dim)}
+.news b{display:block;color:var(--text);font-weight:600;font-size:19px}
+
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:620px;margin-top:10px}
+th,td{text-align:left;padding:15px 20px 15px 0;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{color:var(--dim);font-weight:500;font-size:16px}
+tbody th{font-weight:600}
+td{color:var(--dim)}
+.note{margin-top:20px}
+
+.more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 64px;margin:26px 0 0}
+.more dt{font-weight:600;font-size:19px}
+.more dd{margin:4px 0 0;color:var(--dim)}
+
+details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600;font-size:19px;padding:18px 0}
+details p{color:var(--dim)}
+
+.support{background:linear-gradient(90deg,#241D52,#123B4D);border-radius:34px;padding:clamp(28px,5vw,56px)}
+.support p{color:#D3DAEE}
+footer{padding:8px 0 56px;color:var(--dim);font-size:15px}
+footer p{max-width:90ch;margin-bottom:8px}
+
+@media (max-width:900px){
+  nav{gap:18px;flex-wrap:wrap}
+  nav .brand{flex-basis:100%}
+  .hero{padding-top:8px;padding-bottom:28px}
+  .pad{display:block}
+  .grip{display:none}
+  .small-art{display:block;width:100%;max-width:440px;margin:0 auto 22px;overflow:visible}
+  .phone{border-radius:28px;padding:26px 24px}
+  .motors{margin:22px 0 0}
+  section{padding:40px 0}
+  .why,.steps,.more{grid-template-columns:minmax(0,1fr)}
+  .steps{gap:40px}
+  .steps img{max-width:360px}
+  .path{grid-template-columns:minmax(0,1fr)}
+  .path li:first-child{border-radius:22px 22px 6px 6px}.path li:last-child{border-radius:6px 6px 22px 22px}
+  .news ul{columns:1}
+  /* Tables become a list, each value with its column name. */
+  table{min-width:0}
+  thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  tbody tr{display:block;padding:16px 0;border-bottom:1px solid var(--line)}
+  tbody th,td{display:block;padding:0;border:0}
+  tbody th{font-size:19px;margin-bottom:4px}
+  td[data-c]::before{content:attr(data-c) ": ";color:var(--text)}
+}
 </style>
 </head>
 <body>
-<header class="hero wrap">
-  <img class="logo" src="logo.svg" alt="NeuroPad logo">
-  <h1>USB controller <span class="g">not vibrating</span> on Android? NeuroPad fixes it.</h1>
-  <p class="lead">Plug a USB-C gamepad into your phone and the buttons work, but the rumble never does. NeuroPad is a free, open-source app that brings controller vibration back to Android games. No root needed.</p>
-  <div class="cta">
-    <a class="btn primary" href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/latest">Download NeuroPad (free)</a>
-    <a class="btn ghost" href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation">View on GitHub</a>
+<nav class="wrap" aria-label="Page">
+  <a class="brand" href="#top"><img src="logo.svg" alt="" width="42" height="42">NeuroPad</a>
+  <a href="#setup">Set up</a>
+  <a href="#new">New in 3.0</a>
+  <a href="#controllers">Controllers</a>
+  <a href="#faq">Questions</a>
+  <a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation">GitHub</a>
+</nav>
+
+<header class="hero" id="top">
+  <svg class="small-art" viewBox="9 37 90 38" aria-hidden="true">
+    <g class="l" fill="#8F73FF"><g><path class="arc" stroke="#8F73FF" d="M17.8,45q-3.4,7 -2.6,14"/><path class="arc" stroke="#8F73FF" d="M14.2,42.6q-4.4,8.6 -3,18"/></g><path d="M36.6,40 H31.5 C26,40 23.2,43.4 22.4,48.4 L20.1,63 C19.2,69 22.2,72.6 26,72.6 C29.3,72.6 31.1,70.2 32.4,67.4 C33.6,64.8 34.4,63.6 36.6,63.6 Z"/><path fill="#0E1326" d="M26.6,48a3,3 0,1 0,6 0a3,3 0,1 0,-6 0zM28.35,54.3h2.1v2.05h2.05v2.1h-2.05v2.05h-2.1v-2.05h-2.05v-2.1h2.05z"/></g>
+    <path fill="#fff" d="M42,40H66a3.4,3.4 0,0 1,3.4 3.4V60.2a3.4,3.4 0,0 1,-3.4 3.4H42a3.4,3.4 0,0 1,-3.4 -3.4V43.4a3.4,3.4 0,0 1,3.4 -3.4z"/>
+    <path fill="none" stroke="#0E1326" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" d="M42.8,52.2h3.8l2.9,-6.2l9,12.2l2.9,-6h3.8"/>
+    <g class="r" fill="#2CD5EE"><g><path class="arc" stroke="#2CD5EE" d="M90.2,45q3.4,7 2.6,14"/><path class="arc" stroke="#2CD5EE" d="M93.8,42.6q4.4,8.6 3,18"/></g><path d="M71.4 40H76.5C82 40 84.8 43.4 85.6 48.4L87.9 63C88.8 69 85.8 72.6 82 72.6C78.7 72.6 76.9 70.2 75.6 67.4C74.4 64.8 73.6 63.6 71.4 63.6Z"/><path fill="#0E1326" d="M77.15,44.8a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM77.15,50.4a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM74.35,47.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM79.95,47.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM75.6,57.4a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z"/></g>
+  </svg>
+  <div class="pad">
+    <svg class="grip l" viewBox="11 39 25.6 34.6" aria-hidden="true">
+      <path class="arc" stroke="#8F73FF" d="M17.8,45q-3.4,7 -2.6,14"/><path class="arc" stroke="#8F73FF" d="M14.2,42.6q-4.4,8.6 -3,18"/>
+      <path fill="#8F73FF" d="M36.6,40 H31.5 C26,40 23.2,43.4 22.4,48.4 L20.1,63 C19.2,69 22.2,72.6 26,72.6 C29.3,72.6 31.1,70.2 32.4,67.4 C33.6,64.8 34.4,63.6 36.6,63.6 Z"/>
+      <path fill="#0E1326" d="M26.6,48a3,3 0,1 0,6 0a3,3 0,1 0,-6 0zM28.35,54.3h2.1v2.05h2.05v2.1h-2.05v2.05h-2.1v-2.05h-2.05v-2.1h2.05z"/>
+    </svg>
+    <div class="phone">
+      <h1>Controller not vibrating on Android? NeuroPad fixes it.</h1>
+      <p>Plug in a USB gamepad and the buttons work, but the rumble never does. This free, open-source app brings it back to your games. No root needed.</p>
+      <div class="cta">
+        <a class="btn" href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/latest">Download NeuroPad 3.0</a>
+        <a class="btn second" href="#setup">See how it works</a>
+      </div>
+    </div>
+    <svg class="grip r" viewBox="71.4 39 25.6 34.6" aria-hidden="true">
+      <path class="arc" stroke="#2CD5EE" d="M90.2,45q3.4,7 2.6,14"/><path class="arc" stroke="#2CD5EE" d="M93.8,42.6q4.4,8.6 3,18"/>
+      <path fill="#2CD5EE" d="M71.4 40H76.5C82 40 84.8 43.4 85.6 48.4L87.9 63C88.8 69 85.8 72.6 82 72.6C78.7 72.6 76.9 70.2 75.6 67.4C74.4 64.8 73.6 63.6 71.4 63.6Z"/>
+      <path fill="#0E1326" d="M77.15,44.8a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM77.15,50.4a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM74.35,47.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM79.95,47.6a1.25,1.25 0,1 0,2.5 0a1.25,1.25 0,1 0,-2.5 0zM75.6,57.4a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z"/>
+    </svg>
   </div>
-  <div class="chips">
-    <span class="chip ok">No root</span><span class="chip">Android 7.0+</span><span class="chip">Free &amp; open source</span><span class="chip">No ads, no account</span>
-  </div>
-  <div class="shots">
-    <img src="screenshots/home.png" alt="NeuroPad turned on, with the rumble of both motors" loading="lazy">
-    <img src="screenshots/controller.png" alt="Choosing an Xbox or PlayStation controller, and the live gamepad test" loading="lazy">
-    <img src="screenshots/connection.png" alt="Guided setup, one step at a time" loading="lazy">
+  <div class="motors" id="motors" hidden>
+    <span>A gamepad has two motors. Try them:</span>
+    <button type="button" data-motor="heavy">Heavy</button>
+    <button type="button" data-motor="light">Light</button>
+    <button type="button" data-motor="heavy light">Both</button>
   </div>
 </header>
 
-<main class="wrap">
-  <section id="problem">
+<main>
+  <section class="wrap why" id="problem">
     <h2>Why USB gamepads don't rumble on Android</h2>
-    <p>Android passes the buttons and sticks of most USB controllers to games, but it does not pass <strong>rumble</strong> on to them. Games ask the controller to vibrate and the motors never get the message. That's why a GameSir G8, Razer Kishi or Xbox controller plugged in over USB feels dead in games that support vibration.</p>
-    <p>NeuroPad shows your games a <strong>virtual wireless controller</strong> (Xbox or PlayStation) that Android fully supports, feeds it with your real USB gamepad, and sends every rumble the game produces back to your gamepad's motors, within a few milliseconds.</p>
+    <p class="dim">Android passes the buttons and sticks of most USB controllers to games, but it does not pass rumble back to them. The game asks the controller to vibrate, and the motors never hear about it.</p>
+    <p class="dim">NeuroPad shows your games a virtual Xbox or PlayStation controller that Android fully supports, feeds it with your real gamepad, and plays the rumble on your gamepad's motors.</p>
+    <ol class="path">
+      <li><b>Your game</b>asks the controller to vibrate</li>
+      <li><b>Virtual controller</b>receives it, because Android supports this one</li>
+      <li><b>NeuroPad</b>reads how strong each motor should run</li>
+      <li><b>Your gamepad</b>vibrates</li>
+    </ol>
   </section>
 
-  <section id="features">
-    <h2>What NeuroPad does</h2>
-    <div class="grid">
-      <div class="card"><h3>Rumble over USB</h3><p>Game vibration plays on your gamepad's heavy and light motors.</p></div>
-      <div class="card"><h3>No root needed</h3><p>Set up with Wireless debugging on the phone (Android 11+) or a one-click PC installer. Root works too.</p></div>
-      <div class="card"><h3>5 controller profiles</h3><p>Appear as Xbox 360, Xbox One, Xbox Series, DualShock 4 or DualSense, with matching button prompts.</p></div>
-      <div class="card"><h3>Rumble on the phone too</h3><p>Optionally play game rumble on the phone's own vibration, for gamepads without motors.</p></div>
-      <div class="card"><h3>Phone-vibration mirroring</h3><p>For games that only vibrate the phone, that vibration is sent to your gamepad.</p></div>
-      <div class="card"><h3>Remapping &amp; diagnostics</h3><p>Nintendo or custom layouts, back paddles, a live controller view and a rumble test.</p></div>
+  <section class="wrap" id="setup">
+    <h2>Three steps to play</h2>
+    <p class="dim">The app always shows the next step, with one button.</p>
+    <ol class="steps">
+      <li><h3>Choose how to connect</h3><p>Once set up, the connection stays until you close it or the phone restarts.</p><img src="screenshots/connection_choice.png" width="824" height="1600" alt="The Connection page asking how you want to connect" loading="lazy"></li>
+      <li><h3>Connect your gamepad</h3><p>Plug it in, then choose which controller games should see.</p><img src="screenshots/controller.png" width="824" height="1920" alt="The Gamepad tab with Xbox and PlayStation types" loading="lazy"></li>
+      <li><h3>Turn on and play</h3><p>Open your game. NeuroPad turns off when the gamepad disconnects.</p><img src="screenshots/home.png" width="824" height="1600" alt="The Play tab saying NeuroPad is on" loading="lazy"></li>
+    </ol>
+  </section>
+
+  <section class="wrap" id="connect">
+    <h2>Ways to connect</h2>
+    <p class="dim">You need only one.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Ways to connect">
+    <table>
+      <thead><tr><th scope="col">Method</th><th scope="col">Needs</th><th scope="col">While you play</th><th scope="col">After a restart</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Port 5555</th><td data-c="Needs">Android 11 or newer, or a computer</td><td data-c="While you play">No Wi-Fi needed</td><td data-c="After a restart">Open the port again</td></tr>
+        <tr><th scope="row">Wireless debugging</th><td data-c="Needs">Android 11 or newer</td><td data-c="While you play">Wi-Fi or your own hotspot</td><td data-c="After a restart">Turn Wireless debugging on</td></tr>
+        <tr><th scope="row">Root</th><td data-c="Needs">A rooted device</td><td data-c="While you play">Nothing</td><td data-c="After a restart">Nothing</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">The <a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation#set-up">set-up guide</a> has every step, also for TVs and for a computer.</p>
+  </section>
+
+  <section class="news" id="new">
+    <div class="wrap">
+      <h2>New in 3.0</h2>
+      <ul>
+        <li><b>Port 5555 without a computer</b>NeuroPad opens the port on the phone by itself, and then plays without Wi-Fi until the phone restarts.</li>
+        <li><b>A connection that stays</b>Changing an option no longer drops it.</li>
+        <li><b>A new look</b>Three tabs, one next step at a time, a new logo and a full screen.</li>
+        <li><b>You choose</b>No connection and no controller type is preselected. The app asks, one step after the other.</li>
+        <li><b>Live gamepad test</b>A drawing of a mobile gamepad lights up every button, stick and trigger you use.</li>
+        <li><b>Cleaner on and off</b>No virtual controller stays behind, and your gamepad no longer presses buttons in the app while you play.</li>
+        <li><b>Pairing works on a fresh install</b>On Android 13 and newer, the notification that takes the pairing code could stay hidden.</li>
+      </ul>
+      <p><a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/blob/main/CHANGELOG.md">Read the full changelog</a></p>
     </div>
   </section>
 
-  <section id="controllers">
-    <h2>Supported controllers</h2>
-    <p>NeuroPad works with <strong>XInput (Xbox-mode) USB gamepads that have rumble motors</strong>. If your controller has a mode switch, set it to Xbox / XInput. Since version 2.1 it also bridges <strong>Bluetooth gamepads</strong>.</p>
+  <section class="wrap" id="controllers">
+    <h2>Controllers</h2>
+    <p class="dim">For rumble you need an XInput (Xbox-mode) gamepad with rumble motors, on a USB cable. If yours has a mode switch, set it to Xbox or XInput.</p>
+    <div class="scroll" tabindex="0" role="region" aria-label="Controllers">
     <table>
-      <tr><th>Status</th><th>Controllers</th></tr>
-      <tr><td>Confirmed</td><td>GameSir G8 Plus (MFi) (Nothing Phone 2, Android 16), Razer Kishi Ultra</td></tr>
-      <tr><td>Should work</td><td>GameSir G8 Galileo, X2 Pro, X3 Pro, X4 Aileron, T4 Pro, Cyclone 2 &middot; Razer Kishi V2 Pro, Kishi V3 Pro, Wolverine V2 / V3 &middot; 8BitDo Ultimate (wired / 2.4G), Ultimate C, Pro 2, SN30 Pro &middot; Flydigi Vader 3 / 4 Pro, Apex 4 &middot; Xbox 360, Xbox One, Xbox Series X|S and Elite controllers over USB</td></tr>
+      <tbody>
+        <tr><th scope="row">Confirmed over USB</th><td>GameSir G8 Plus (MFi), Razer Kishi Ultra, Spinbot Arcade</td></tr>
+        <tr><th scope="row">Should work over USB</th><td>GameSir X2 Pro, X3 Pro, X4 Aileron, T4 Pro, Cyclone 2. Razer Kishi V2 Pro, Kishi V3 Pro, Wolverine V2 and V3. 8BitDo Ultimate, Ultimate C, Pro 2, SN30 Pro. Flydigi Vader 3 and 4 Pro, Apex 4. Xbox 360, Xbox One, Xbox Series and Elite controllers.</td></tr>
+        <tr><th scope="row">No rumble motors</th><td>GameSir G8 Galileo (original), GameSir X5 Lite, 8BitDo Ultimate Mobile. The phone can vibrate instead.</td></tr>
+        <tr><th scope="row">Over Bluetooth</th><td>Buttons and sticks work. Rumble needs the USB cable, unless the phone is rooted.</td></tr>
+      </tbody>
     </table>
+    </div>
+    <p class="note">Tried another one? <a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/discussions">Tell us how it went</a>.</p>
   </section>
 
-  <section id="setup">
-    <h2>How to set it up</h2>
-    <ol class="steps">
-      <li><a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/latest">Download the latest release</a>: the APK for the phone, or the One-Click Installer if you have a computer nearby.</li>
-      <li>Give NeuroPad system access once: pair with <strong>Wireless debugging</strong> on Android 11+, run the PC installer, or grant root.</li>
-      <li>Plug in your USB gamepad, open NeuroPad and tap Turn on. Games now see a controller that can rumble.</li>
-    </ol>
-    <p>Full instructions are in the <a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation#set-up">README</a>.</p>
+  <section class="wrap" id="features">
+    <h2>Also in the app</h2>
+    <dl class="more">
+      <div><dt>Five controller types</dt><dd>Xbox 360, Xbox One, Xbox Series, PlayStation 4 and PlayStation 5, with the matching buttons shown in games.</dd></div>
+      <div><dt>Your own strength</dt><dd>Set how strong the rumble is, and how short a pulse may be.</dd></div>
+      <div><dt>Vibrate the phone too</dt><dd>For gamepads that cannot rumble.</dd></div>
+      <div><dt>Phone vibration on the gamepad</dt><dd>For games that only vibrate the phone.</dd></div>
+      <div><dt>Button layouts</dt><dd>Swap A with B and X with Y, or give every button its own job.</dd></div>
+      <div><dt>Quick Settings tile</dt><dd>Turn NeuroPad on and off without leaving the game.</dd></div>
+    </dl>
   </section>
 
-  <section id="faq">
-    <h2>FAQ</h2>
-    <details open><summary>Why does my USB controller not vibrate on Android?</summary><p>Android passes the buttons of most USB gamepads to games, but not rumble. NeuroPad fixes this by showing games a virtual Xbox or PlayStation controller that Android fully supports and sending every rumble back to your USB gamepad's motors.</p></details>
-    <details><summary>Does NeuroPad need root?</summary><p>No. It uses Wireless debugging (Android 11+) or a one-click PC installer. Root is optional.</p></details>
-    <details><summary>Does it work with my GameSir G8 / Razer Kishi?</summary><p>The GameSir G8 Plus (MFi) and Razer Kishi Ultra are confirmed. Other XInput USB controllers with rumble motors should work; set the mode switch to Xbox / XInput.</p></details>
+  <section class="wrap" id="faq">
+    <h2>Questions</h2>
+    <details open><summary>Why does my USB controller not vibrate on Android?</summary><p>Android passes the buttons of most USB gamepads to games, but not rumble. NeuroPad shows games a virtual Xbox or PlayStation controller that Android fully supports and sends the rumble back to the motors of your USB gamepad.</p></details>
+    <details><summary>Does NeuroPad need root?</summary><p>No. On Android 11 and newer the phone sets it up by itself, through Android's Wireless debugging. On older versions a computer does it once per restart. Rooted phones are supported too.</p></details>
+    <details><summary>Do I need a computer or Wi-Fi?</summary><p>Not on Android 11 and newer. NeuroPad opens port 5555 on the phone itself. That needs Wi-Fi for a moment; afterwards you play without Wi-Fi until the phone restarts.</p></details>
+    <details><summary>Does it work with my GameSir G8 or Razer Kishi?</summary><p>The GameSir G8 Plus (MFi) and Razer Kishi Ultra are confirmed over USB. The original GameSir G8 Galileo has no rumble motors. If yours has a mode switch, set it to Xbox or XInput.</p></details>
+    <details><summary>Does it work with Bluetooth controllers?</summary><p>Yes, for buttons and sticks. Rumble over Bluetooth does not work without root on Android 10 or newer yet. Use the USB cable for rumble, or turn on Settings &gt; Vibrate the phone too.</p></details>
     <details><summary>My gamepad has no rumble motors. Can the phone vibrate instead?</summary><p>Yes. Turn on Settings &gt; Vibrate the phone too.</p></details>
-    <details><summary>Does it work with Bluetooth controllers?</summary><p>Yes, since version 2.1. Pair the controller with the phone as usual, then turn NeuroPad on. It rumbles when Android's own driver for that controller supports rumble, as for Xbox and PlayStation controllers.</p></details>
+    <details><summary>Does it work on a TV?</summary><p>NeuroPad runs on Android TV and TV boxes, and a phone can set the TV up. That part has only been run on an emulator so far, so reports are welcome.</p></details>
     <details><summary>Is it free and safe?</summary><p>Yes. NeuroPad is open source (MIT), has no ads, needs no account and does not talk to the internet.</p></details>
+  </section>
+
+  <section class="wrap" id="support">
+    <div class="support">
+      <h2>NeuroPad is free and made by one developer</h2>
+      <p>If it brought rumble back to your gamepad, a small donation keeps it growing. A star on GitHub helps others find it.</p>
+      <div class="cta">
+        <a class="btn" href="https://ko-fi.com/abdullahamr871">Donate on Ko-fi</a>
+        <a class="btn second" href="https://paypal.me/abdullahamr871">Donate with PayPal</a>
+      </div>
+    </div>
   </section>
 </main>
 
 <footer class="wrap">
-  <p><a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation">NeuroPad on GitHub</a> &middot; MIT License &middot; &copy; Abdullah Amr Maged</p>
-  <p>Xbox, PlayStation, DualShock, DualSense, GameSir, Razer, 8BitDo and Flydigi are trademarks of their respective owners. NeuroPad is not affiliated with or endorsed by any of them.</p>
+  <p><a href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation">NeuroPad on GitHub</a>. MIT License, © Abdullah Amr Maged. Set in <a href="fonts/Rubik-OFL.txt">Rubik</a>.</p>
+  <p>Xbox, PlayStation, DualShock, DualSense, GameSir, Razer, 8BitDo, Flydigi and Spinbot are trademarks of their respective owners. NeuroPad is not affiliated with or endorsed by any of them.</p>
 </footer>
+
+<script>
+// The two motors of the drawing. On an Android phone the page vibrates as well.
+(function () {
+  var hero = document.getElementById("top"), motors = document.getElementById("motors"), timer;
+  motors.hidden = false;
+  motors.addEventListener("click", function (event) {
+    var motor = event.target.getAttribute("data-motor");
+    if (!motor) return;
+    clearTimeout(timer);
+    hero.classList.remove("on-heavy", "on-light");
+    motor.split(" ").forEach(function (name) { hero.classList.add("on-" + name); });
+    if (navigator.vibrate) navigator.vibrate(motor === "light" ? [30, 40, 30, 40, 30, 40, 30, 40, 30, 40, 30] : 550);
+    timer = setTimeout(function () { hero.classList.remove("on-heavy", "on-light"); }, 600);
+  });
+})();
+</script>
 </body>
 </html>
