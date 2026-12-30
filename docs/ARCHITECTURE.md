@@ -148,6 +148,7 @@ app/src/main/java/io/github/abdullahamr871/neuropad/
   bridge/    GamepadBridgeService (foreground), BridgeSession, Shell, DaemonInstaller,
              Settings, BridgeState (StateFlows observed by the UI), Quick Settings tile
   haptics/   PhoneVibrationMirror, Diagnostics
+  update/    Updates: asks GitHub for the newest release, at most once a day
   ui/        Compose screens and AppViewModel
 ```
 

@@ -102,6 +102,18 @@ class ScreenshotTest {
         shot("../../app/build/choose_type") { ControllerScreen(fresh) }
     }
 
+    /** A newer version is out. Not used in the README. */
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun updateNotice() {
+        BridgeState.status.value = BridgeStatus.Stopped
+        BridgeState.rumble.value = RumbleState()
+        vm.settings.saveUpdateCheck("9.1.0", System.currentTimeMillis())
+        val later = AppViewModel(ApplicationProvider.getApplicationContext<Application>())
+        shot("../../app/build/update_home") { HomeScreen(later, onStart = {}, onNavigate = {}) }
+        shot("../../app/build/update_settings") { SettingsScreen(later, onQuit = {}) }
+    }
+
     /** A small phone, held sideways in a gamepad. Not used in the README. */
     @Test
     @Config(qualifiers = "w540dp-h312dp-land-xhdpi")
@@ -164,7 +176,7 @@ class ScreenshotTest {
     fun supportLandscape() = shot("support_landscape") { SupportScreen(vm) }
 
     @Test
-    @Config(qualifiers = "w412dp-h860dp-xhdpi")
+    @Config(qualifiers = "w412dp-h930dp-xhdpi")
     fun settings()= shot("settings") { SettingsScreen(vm, onQuit = {}) }
 }
 

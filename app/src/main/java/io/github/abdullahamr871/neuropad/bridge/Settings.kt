@@ -152,6 +152,23 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("home_combo", true)
         set(value) = prefs.edit().putBoolean("home_combo", value).apply()
 
+    /** Ask GitHub once a day whether there is a newer version. */
+    var updateNotice: Boolean
+        get() = prefs.getBoolean("update_notice", true)
+        set(value) = prefs.edit().putBoolean("update_notice", value).apply()
+
+    /** The newest version GitHub had at the last check, and when that was. */
+    val latestVersion: String? get() = prefs.getString("latest_version", null)
+    val updateCheckedAt: Long get() = prefs.getLong("update_checked_at", 0)
+
+    fun saveUpdateCheck(version: String?, at: Long) =
+        prefs.edit().putString("latest_version", version).putLong("update_checked_at", at).apply()
+
+    /** The version whose notice was closed; a later one is shown again. */
+    var updateClosed: String?
+        get() = prefs.getString("update_closed", null)
+        set(value) = prefs.edit().putString("update_closed", value).apply()
+
     // ---- Custom button mapping -----------------------------------------------------------
 
     fun customMapping(): IntArray =

@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.1
+
+Installs over 3.0.0, 2.1.3 and 2.1.2 (same signing key). From 2.1.1 or older, uninstall first.
+
+### Added
+
+- **Says when there is an update.** The Play tab shows a notice when a newer version is out, and
+  **Settings > Updates** says whether you have the newest one. NeuroPad asks GitHub once a day when
+  it is opened. The request says nothing about you or your phone, and it can be turned off.
+
 ## 3.0.0
 
 Installs over 2.1.2 and 2.1.3 (same signing key). From 2.1.1 or older, uninstall first. The experimental

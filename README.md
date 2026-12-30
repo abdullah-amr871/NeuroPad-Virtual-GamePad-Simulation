@@ -38,7 +38,7 @@ For rumble you need an **XInput (Xbox-mode) gamepad on a USB cable**. Confirmed 
 
 ## Contents
 
-- [What is new in 3.0](#what-is-new-in-30)
+- [What is new in 3](#what-is-new-in-3)
 - [What it does](#what-it-does)
 - [Download](#download)
 - [Set up](#set-up)
@@ -50,8 +50,9 @@ For rumble you need an **XInput (Xbox-mode) gamepad on a USB cable**. Confirmed 
 - [Build from source](#build-from-source)
 - [License](#license)
 
-## What is new in 3.0
+## What is new in 3
 
+- **Says when there is an update** (3.0.1). A notice on the Play tab when a newer version is out, and a check in **Settings > Updates**.
 - **Port 5555 without a computer.** On Android 11 and newer, NeuroPad opens port 5555 on the phone by itself. After that you play without Wi-Fi, until the phone restarts.
 - **A connection that stays.** Changing an option no longer drops it. It ends when you close the port or the phone restarts.
 - **A new design.** Three tabs instead of five, one next step at a time, a new logo, and the Xbox and PlayStation logos on the controller types.
@@ -75,18 +76,19 @@ The full list is in the [changelog](CHANGELOG.md).
 - **Live gamepad test, rumble test and a report** to see what arrives and why something does not.
 - **Follows the gamepad.** NeuroPad turns off when the gamepad disconnects and can turn on by itself when it connects.
 - **Made for the grip.** The app turns sideways while a gamepad is connected, and then uses the whole screen.
+- **Says when there is an update**, on the Play tab and in **Settings > Updates**.
 - **Quick Settings tile** to turn NeuroPad on and off from inside a game.
 
 ## Download
 
-**[Download NeuroPad 3.0.0](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v3.0.0)** &nbsp;·&nbsp; [all releases](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases)
+**[Download NeuroPad 3.0.1](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v3.0.1)** &nbsp;·&nbsp; [all releases](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases)
 
 | File | Use it when |
 | :--- | :--- |
-| `NeuroPad_3.0.0_OneClick_Installer.zip` | You have a computer nearby. Installs everything with one double-click. |
-| `NeuroPad_3.0.0.apk` | You want to install straight on the phone, tablet or TV. |
+| `NeuroPad_3.0.1_OneClick_Installer.zip` | You have a computer nearby. Installs everything with one double-click. |
+| `NeuroPad_3.0.1.apk` | You want to install straight on the phone, tablet or TV. |
 
-Version 3.0.0 installs over 2.1.2 and 2.1.3 and keeps your settings. From 2.1.1 or older, uninstall first: those were signed with another key.
+Version 3.0.1 installs over 3.0.0, 2.1.3 and 2.1.2 and keeps your settings. From 2.1.1 or older, uninstall first: those were signed with another key.
 
 ## Requirements
 
@@ -110,7 +112,7 @@ When it says **Connected**, connect your gamepad, choose the controller type gam
 
 **On the phone, without a computer (Android 11+)**
 
-1. Install `NeuroPad_3.0.0.apk`, tap **Start setup** and choose **Port 5555**.
+1. Install `NeuroPad_3.0.1.apk`, tap **Start setup** and choose **Port 5555**.
 2. Follow the steps. NeuroPad asks for USB debugging, Wi-Fi and Wireless debugging, one after the other.
 3. The first time, a notification asks for the pairing code. In Developer options, tap the text **Wireless debugging**, then **Pair device with pairing code**, and type the six digits into the notification.
 4. NeuroPad opens the port and connects. From now on it needs no Wi-Fi.
@@ -130,7 +132,7 @@ Android closes the port when the phone restarts. Afterwards, connect it again an
 
 ### Wireless debugging
 
-1. Install `NeuroPad_3.0.0.apk`, tap **Start setup** and choose **Wireless debugging**.
+1. Install `NeuroPad_3.0.1.apk`, tap **Start setup** and choose **Wireless debugging**.
 2. Tap **Start pairing**. In Developer options, turn on **Wireless debugging**, tap the text itself and choose **Pair device with pairing code**.
 3. Type the six digits into the NeuroPad notification.
 
@@ -144,7 +146,7 @@ Tap **Start setup**, choose **Root** and grant superuser access. No ADB, Wi-Fi o
 
 On a TV the Wireless debugging pairing code disappears as soon as you leave the dialog, and TVs show no notification to type it into. So the TV is set up **from your phone**:
 
-1. Install `NeuroPad_3.0.0.apk` on the TV (for example with a file manager from a USB stick, or `adb install`) and on your phone.
+1. Install `NeuroPad_3.0.1.apk` on the TV (for example with a file manager from a USB stick, or `adb install`) and on your phone.
 2. On the TV, in **Settings > Device Preferences > About**, click **Build** seven times. The TV must be on **Wi-Fi**: Android switches Wireless debugging straight back off on Ethernet only (the cable can stay plugged in).
 3. On the TV, open **Developer options > Wireless debugging**, turn it on and open **Pair device with pairing code**. Leave that dialog open.
 4. On the phone, open NeuroPad > **Connection**, choose **A TV or TV box** and tap **Set up the TV**. Enter the TV's IP address, the pairing port and code, and the port shown under **IP address & Port**, then tap **Open port 5555 on the TV**.
@@ -266,7 +268,7 @@ More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Port 5555 | The app connects to a port that is opened once: by the phone itself through Wireless debugging (Android 11+), or by a computer running `adb tcpip 5555`. | No, open the port again |
 | Root | The driver is started with `su`. | Yes |
 
-Nothing is sent to the internet. The app connects to `127.0.0.1`, the phone's own ADB service. The one exception is **Set up the TV**, which connects to the TV whose address you type in.
+For this, the app connects only to `127.0.0.1`, the phone's own ADB service, and with **Set up the TV** to the TV whose address you type in. The one thing it uses the internet for is to ask GitHub, once a day, whether there is a newer version. That request says nothing about you or your phone, and you can turn it off in **Settings > Updates**.
 
 ## FAQ
 
@@ -301,7 +303,7 @@ Run the PC installer once, or use Wireless debugging so the app can install it.
 Yes, for buttons and sticks. Rumble needs the USB cable unless the phone is rooted; see [Bluetooth gamepads](#bluetooth-gamepads).
 
 **How many people use NeuroPad?**
-Nobody can tell exactly, because the app sends nothing. GitHub counts the downloads of the release files, and a daily job saves that number in the [stats branch](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/tree/stats).
+Nobody can tell exactly, because the app does not report anything. GitHub counts the downloads of the release files, and a daily job saves that number in the [stats branch](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/tree/stats).
 
 **My GameSir G8 Plus (MFi) is found, but it does not rumble.**
 It is probably in Android / HID mode. Switch it to XInput (Xbox) mode by hand with its mode button or key combination, then reconnect it. Since 2.1.3 the app tells you when this is the case.
@@ -319,7 +321,7 @@ Update to 2.1 or newer. Android saw the real controller next to the virtual one;
 Fixed in 2.1. In earlier versions the right stick of the Xbox 360 profile drove the triggers instead.
 
 **Is it safe?**
-The app is open source, needs no account, shows no ads and does not talk to the internet. Android requires the `INTERNET` permission for any network connection, including the ones to the phone's own ADB service and to a TV you set up.
+The app is open source, needs no account and shows no ads. It uses the internet only to ask GitHub whether there is a newer version, which you can turn off. Android requires the `INTERNET` permission for any network connection, including the ones to the phone's own ADB service and to a TV you set up.
 
 ## Build from source
 

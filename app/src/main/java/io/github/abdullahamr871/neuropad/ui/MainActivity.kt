@@ -255,6 +255,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.onForeground()
+        vm.lookForUpdate()
     }
 
     override fun onStop() {
