@@ -1,6 +1,6 @@
 # Changelog
 
-## 3.1.0
+## 3.0.1
 
 Installs over 3.0.0, 2.1.3 and 2.1.2 (same signing key). From 2.1.1 or older, uninstall first.
 
