@@ -40,6 +40,14 @@ enum class EmulationProfile(
 
     enum class Family { XBOX, PLAYSTATION }
 
+    /** The console it belongs to: the name most players know it by. */
+    val console: String
+        get() = when (this) {
+            DUALSHOCK4 -> "PlayStation 4"
+            DUALSENSE -> "PlayStation 5"
+            else -> shortLabel
+        }
+
     /** True for the Bluetooth Xbox profiles, whose output report also carries trigger motors. */
     val hasTriggerMotors: Boolean get() = this == XBOX_WIRELESS || this == XBOX_SERIES
 

@@ -55,7 +55,7 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
     override fun foundPort(): Int = found
 
     override suspend fun scanForPort(): Int {
-        log("Not announced by Android. Checking this phone's ports")
+        log("Not announced by Android. Checking the open ports")
         val started = System.nanoTime()
         val port = runInterruptible(Dispatchers.IO) { AdbPortFinder.find(first = settings.wirelessPort) { log("$it% checked") } }
         val seconds = (System.nanoTime() - started) / 1_000_000_000
@@ -104,6 +104,11 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
             false
         }
 
+        /** The connections that can be used right now, best first. [ask]: also one where Android has to ask the user. */
+        fun openLinks(settings: Settings, ask: Boolean = true): List<Int> =
+            settings.linkPorts((ask || settings.port5555Accepted) && portAnswers())
+                .filter { it == PORT || AdbPortFinder.isWirelessAdb(it) }
+
         /** Asks adbd to stop listening on the network again. @return null on success. */
         fun closePort(context: Context): String? {
             val manager = AdbConnectionManager.get(context)
@@ -131,7 +136,7 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
                 closedInARow = if (portAnswers()) 0 else closedInARow + 1
                 if (closedInARow == 5) return null
             }
-            return "the port is still open; restarting the phone closes it"
+            return "the port is still open; a restart closes it"
         }
     }
 }

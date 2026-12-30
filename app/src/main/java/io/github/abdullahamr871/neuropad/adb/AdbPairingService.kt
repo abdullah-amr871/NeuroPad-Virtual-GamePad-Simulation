@@ -123,7 +123,7 @@ class AdbPairingService : Service() {
                     base("Paired with Wireless debugging")
                         .setContentText(
                             if (VirtualPc.state.value.running) "Opening port 5555. Tap to go back to NeuroPad."
-                            else "Go back to NeuroPad and start the bridge.",
+                            else "Go back to NeuroPad and turn it on.",
                         )
                         .setContentIntent(openApp())
                         .setAutoCancel(true).build(),
@@ -225,7 +225,7 @@ class AdbPairingService : Service() {
          */
         private fun connectAfterPairing(manager: AdbConnectionManager, settings: Settings, knownPort: Int) {
             if (manager.isConnected) {
-                BridgeState.adb.value = AdbStatus.Connected(settings.wirelessPort)
+                BridgeState.adb.value = AdbStatus.Connected(manager.port)
                 return
             }
             var lastError = "the connection port is not known yet"
@@ -278,7 +278,7 @@ class AdbPairingService : Service() {
             return try {
                 val manager = AdbConnectionManager.get(context)
                 if (!manager.pair(AdbConnectionManager.LOOPBACK, pairingPort, code)) {
-                    throw IllegalStateException("the phone rejected the code")
+                    throw IllegalStateException("Android rejected the code")
                 }
                 settings.paired = true
                 state.value = State.PAIRED

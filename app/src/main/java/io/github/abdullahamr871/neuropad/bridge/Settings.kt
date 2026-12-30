@@ -57,7 +57,23 @@ class Settings(context: Context) {
         get() = prefs.getInt("adb_port", 0)
         set(value) = prefs.edit().putInt("adb_port", value).apply()
 
-    /** Port to use for the current access mode, 0 when it still has to be discovered. */
+    /**
+     * Ports worth trying, best first, whichever option is selected: any connection that works will
+     * do. Port 5555 comes first because it needs no Wi-Fi and stays open until the phone restarts.
+     */
+    fun linkPorts(port5555Open: Boolean): List<Int> {
+        val ports = mutableListOf<Int>()
+        if (port5555Open && (accessMode == AccessMode.PORT_5555 || port5555Accepted)) ports += 5555
+        if (paired && wirelessPort > 0) ports += wirelessPort
+        return ports
+    }
+
+    /** The user has chosen how to connect. */
+    var wayChosen: Boolean
+        get() = prefs.getBoolean("way_chosen", paired || port5555Accepted || accessMode != AccessMode.WIRELESS_DEBUGGING)
+        set(value) = prefs.edit().putBoolean("way_chosen", value).apply()
+
+    /** Port of the selected option, 0 when it still has to be found. */
     val adbPort: Int get() = if (accessMode == AccessMode.PORT_5555) 5555 else wirelessPort
 
     /** Port 5555 has accepted NeuroPad before, so connecting again needs no prompt; pairing counts too. */

@@ -69,6 +69,14 @@ class AdbConnectionManager private constructor(context: Context) : AbsAdbConnect
         cert = certificate
     }
 
+    /** Port of the current connection. It does not depend on the option selected in the app. */
+    @Volatile
+    var port: Int = 0
+        private set
+
+    override fun connect(host: String, port: Int): Boolean =
+        super.connect(host, port).also { if (it) this.port = port }
+
     override fun getPrivateKey(): PrivateKey = key
     override fun getCertificate(): Certificate = cert
     override fun getDeviceName(): String = "NeuroPad"

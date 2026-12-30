@@ -50,4 +50,16 @@ class VirtualPcModeTest {
         settings.port5555Accepted = true
         assertEquals(true, settings.port5555Accepted)
     }
+
+    @Test
+    fun anyConnectionIsUsedWhateverIsSelected() {
+        val settings = Settings(context).apply { paired = true; wirelessPort = 37000 }
+        for (mode in listOf(AccessMode.PORT_5555, AccessMode.WIRELESS_DEBUGGING)) {
+            settings.accessMode = mode
+            assertEquals(listOf(5555, 37000), settings.linkPorts(true))
+            assertEquals(listOf(37000), settings.linkPorts(false))
+        }
+        settings.paired = false // a stranger's port is left alone
+        assertEquals(emptyList<Int>(), settings.linkPorts(true))
+    }
 }

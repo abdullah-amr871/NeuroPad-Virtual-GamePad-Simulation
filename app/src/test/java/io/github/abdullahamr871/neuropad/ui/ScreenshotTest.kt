@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @ConscryptMode(ConscryptMode.Mode.OFF) // the app ships its own Conscrypt for Android only
-@Config(sdk = [34], qualifiers = "w412dp-h1180dp-xhdpi")
+@Config(sdk = [34], qualifiers = "w412dp-h800dp-xhdpi")
 class ScreenshotTest {
     private lateinit var vm: AppViewModel
 
@@ -50,8 +50,8 @@ class ScreenshotTest {
         vm = AppViewModel(ApplicationProvider.getApplicationContext<Application>())
         vm.selectProfile(EmulationProfile.XBOX_WIRELESS)
         BridgeState.status.value = BridgeStatus.Running(EmulationProfile.XBOX_WIRELESS.deviceName)
-        BridgeState.adb.value = AdbStatus.Connected(37215)
-        BridgeState.usbDeviceName.value = "GameSir G8 Plus"
+        BridgeState.adb.value = AdbStatus.Connected(5555)
+        BridgeState.usbDeviceName.value = "My Gamepad"
         BridgeState.rumble.value = RumbleState(212, 148, RumbleSource.CONTROLLER_RUMBLE)
         val buttons = (1 shl Buttons.A) or (1 shl Buttons.RB)
         BridgeState.physical.value = PadState(lx = 60, ly = 96, rx = 190, ry = 150, lt = 40, rt = 215, hat = 2, buttons = buttons)
@@ -59,7 +59,7 @@ class ScreenshotTest {
         BridgeState.counters.value = BridgeCounters(48213, 48190, 372, "00 14 00 12 28 D7 20 BC 9A E0 1C 3E 10 16 00 00", "id 3: 03 0F 00 00 53 3A FF 00", 0.21f)
         BridgeState.log("Bridge", "Connecting to ADB")
         BridgeState.log("Bridge", "driver up to date")
-        BridgeState.log("USB", "Connected to GameSir G8 Plus")
+        BridgeState.log("USB", "Connected to My Gamepad")
         BridgeState.log("Bridge", "Virtual Xbox Wireless Controller is live")
     }
 
@@ -69,11 +69,39 @@ class ScreenshotTest {
         }
     }
 
+    /** A first start: nothing connected yet. */
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun homeFirstStart() {
+        BridgeState.status.value = BridgeStatus.Stopped
+        BridgeState.adb.value = AdbStatus.Disconnected
+        BridgeState.usbDeviceName.value = null
+        BridgeState.rumble.value = RumbleState()
+        val fresh = AppViewModel(ApplicationProvider.getApplicationContext<Application>())
+        fresh.onResume()
+        shot("home_setup") { HomeScreen(fresh, onStart = {}, onNavigate = {}) }
+    }
+
+    /** A small phone, held sideways in a gamepad. Not used in the README. */
+    @Test
+    @Config(qualifiers = "w540dp-h312dp-land-xhdpi")
+    fun homeSmallLandscape() {
+        BridgeState.status.value = BridgeStatus.Stopped
+        shot("../../app/build/home_small") { HomeScreen(vm, onStart = {}, onNavigate = {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun connectionChoice() {
+        BridgeState.adb.value = AdbStatus.Disconnected
+        shot("connection_choice") { ConnectionScreen(AppViewModel(ApplicationProvider.getApplicationContext<Application>())) }
+    }
+
     @Test
     fun home() = shot("home") { HomeScreen(vm, onStart = {}, onNavigate = {}) }
 
     @Test
-    @Config(qualifiers = "w412dp-h780dp-xhdpi")
+    @Config(qualifiers = "w412dp-h960dp-xhdpi")
     fun controller() {
         vm.selectLayout(LayoutMode.DEFAULT)
         shot("controller") { ControllerScreen(vm) }
@@ -92,15 +120,20 @@ class ScreenshotTest {
     fun settingsLandscape() = shot("settings_landscape") { SettingsScreen(vm, onQuit = {}) }
 
     @Test
-    @Config(qualifiers = "w412dp-h1150dp-xhdpi")
-    fun connection() = shot("connection") { ConnectionScreen(vm) }
+    @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun connection() {
+        vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING)
+        vm.selectAccessMode(AccessMode.PORT_5555)
+        vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING)
+        BridgeState.adb.value = AdbStatus.Disconnected
+        shot("connection") { ConnectionScreen(vm) }
+    }
 
     @Test
-    @Config(qualifiers = "w412dp-h1400dp-xhdpi")
+    @Config(qualifiers = "w412dp-h860dp-xhdpi")
     fun virtualPc() {
         vm.selectAccessMode(AccessMode.PORT_5555)
         try {
-            Thread.sleep(500) // the old connection is dropped in the background
             BridgeState.adb.value = AdbStatus.Disconnected
             VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.OPENING)
             for (line in listOf("Starting", "Looking for the Wireless debugging port", "Android announced port 39191", "$ adb connect localhost:39191", "$ adb tcpip 5555")) {
@@ -121,6 +154,6 @@ class ScreenshotTest {
     fun supportLandscape() = shot("support_landscape") { SupportScreen(vm) }
 
     @Test
-    @Config(qualifiers = "w412dp-h1180dp-xhdpi")
+    @Config(qualifiers = "w412dp-h860dp-xhdpi")
     fun settings()= shot("settings") { SettingsScreen(vm, onQuit = {}) }
 }

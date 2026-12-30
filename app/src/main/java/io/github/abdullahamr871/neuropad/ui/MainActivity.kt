@@ -13,9 +13,12 @@ import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.view.InputDevice
 import android.view.KeyEvent
-import android.widget.Toast
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -28,14 +31,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -43,11 +49,15 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +71,7 @@ import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
 import io.github.abdullahamr871.neuropad.bridge.GamepadBridgeService
 import io.github.abdullahamr871.neuropad.core.Buttons
+import kotlinx.coroutines.flow.collectLatest
 
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
@@ -73,10 +84,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             NeuroPadTheme {
                 var tab by rememberSaveable { mutableIntStateOf(AppViewModel.TAB_HOME) }
-                LaunchedEffect(Unit) { vm.navigate.collect { tab = it } }
-                LaunchedEffect(Unit) {
-                    vm.messages.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
+                var from by rememberSaveable { mutableIntStateOf(AppViewModel.TAB_HOME) }
+                val onPage = tab >= AppViewModel.TAB_CONNECTION
+                fun go(target: Int) {
+                    if (target >= AppViewModel.TAB_CONNECTION && !onPage) from = tab
+                    tab = target
                 }
+                LaunchedEffect(Unit) { vm.navigate.collect { go(it) } }
+                // Toasts are cut off after two lines on Android 12 and newer.
+                val snackbar = remember { SnackbarHostState() }
+                LaunchedEffect(Unit) {
+                    vm.messages.collectLatest { snackbar.showSnackbar(it, withDismissAction = true, duration = SnackbarDuration.Long) }
+                }
+                val back = { tab = if (onPage) from else AppViewModel.TAB_HOME }
+                BackHandler(enabled = tab != AppViewModel.TAB_HOME, onBack = back)
                 // A phone sitting in a gamepad grip is held sideways, so the app turns with it
                 // for as long as a gamepad is plugged in, whatever the auto-rotate setting says.
                 val bridgedPad by BridgeState.usbDeviceName.collectAsStateWithLifecycle()
@@ -90,36 +111,35 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val items = listOf(
-                    "Home" to Icons.Rounded.Home,
-                    "Controller" to Icons.Rounded.SportsEsports,
-                    "Connection" to Icons.Rounded.Link,
+                    "Play" to Icons.Rounded.PlayArrow,
+                    "Gamepad" to Icons.Rounded.SportsEsports,
                     "Settings" to Icons.Rounded.Tune,
-                    "Support" to Icons.Rounded.Favorite,
                 )
                 val screen: @Composable () -> Unit = {
                     when (tab) {
-                        AppViewModel.TAB_HOME -> HomeScreen(vm, onStart = ::startBridge) { tab = it }
+                        AppViewModel.TAB_HOME -> HomeScreen(vm, onStart = ::startBridge, onNavigate = ::go)
                         AppViewModel.TAB_CONTROLLER -> ControllerScreen(vm)
-                        AppViewModel.TAB_CONNECTION -> ConnectionScreen(vm)
-                        AppViewModel.TAB_SUPPORT -> SupportScreen(vm)
-                        else -> SettingsScreen(vm, onQuit = ::quit)
+                        AppViewModel.TAB_CONNECTION ->
+                            Page("Connection", back) { ConnectionScreen(vm, onDone = { tab = AppViewModel.TAB_HOME }) }
+                        AppViewModel.TAB_SUPPORT -> Page("Support NeuroPad", back) { SupportScreen(vm) }
+                        else -> SettingsScreen(vm, onQuit = ::quit, onNavigate = ::go)
                     }
                 }
                 val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                 if (landscape) {
                     // Sideways there is little height: navigation moves to a rail on the side.
                     Row(Modifier.fillMaxSize().background(Np.Background).safeDrawingPadding()) {
-                        NavigationRail(containerColor = Np.Surface) {
+                        if (!onPage) NavigationRail(containerColor = Np.Surface) {
                             Spacer(Modifier.weight(1f))
                             items.forEachIndexed { index, (label, icon) ->
                                 NavigationRailItem(
                                     selected = tab == index,
                                     onClick = { tab = index },
                                     icon = { Icon(icon, contentDescription = label) },
-                                    label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                                    label = { Text(label, fontSize = 13.sp, maxLines = 1, softWrap = false) },
                                     colors = NavigationRailItemDefaults.colors(
-                                        indicatorColor = Np.Violet.copy(alpha = 0.25f),
-                                        selectedIconColor = Np.Text,
+                                        indicatorColor = Np.Action,
+                                        selectedIconColor = Color.White,
                                         selectedTextColor = Np.Text,
                                         unselectedIconColor = Np.TextDim,
                                         unselectedTextColor = Np.TextDim,
@@ -128,22 +148,26 @@ class MainActivity : ComponentActivity() {
                             }
                             Spacer(Modifier.weight(1f))
                         }
-                        Box(Modifier.fillMaxSize()) { screen() }
+                        Box(Modifier.fillMaxSize()) {
+                            screen()
+                            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
+                        }
                     }
                 } else {
                     Scaffold(
+                        snackbarHost = { SnackbarHost(snackbar) },
                         containerColor = Np.Background,
                         bottomBar = {
-                            NavigationBar(containerColor = Np.Surface) {
+                            if (!onPage) NavigationBar(containerColor = Np.Surface) {
                                 items.forEachIndexed { index, (label, icon) ->
                                     NavigationBarItem(
                                         selected = tab == index,
                                         onClick = { tab = index },
                                         icon = { Icon(icon, contentDescription = label) },
-                                        label = { Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                                        label = { Text(label, fontSize = 13.sp, maxLines = 1, softWrap = false) },
                                         colors = NavigationBarItemDefaults.colors(
-                                            indicatorColor = Np.Violet.copy(alpha = 0.25f),
-                                            selectedIconColor = Np.Text,
+                                            indicatorColor = Np.Action,
+                                            selectedIconColor = Color.White,
                                             selectedTextColor = Np.Text,
                                             unselectedIconColor = Np.TextDim,
                                             unselectedTextColor = Np.TextDim,
@@ -156,6 +180,7 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize().background(Np.Background).padding(padding)) { screen() }
                     }
                 }
+                if (vm.remind) SupportReminder(vm, onClose = vm::closeReminder)
                 vm.busy?.let { text ->
                     AlertDialog(
                         onDismissRequest = {},
@@ -205,6 +230,16 @@ class MainActivity : ComponentActivity() {
         override fun onInputDeviceAdded(deviceId: Int) = vm.onGamepadAttached()
         override fun onInputDeviceRemoved(deviceId: Int) = vm.refreshUsb()
         override fun onInputDeviceChanged(deviceId: Int) = vm.refreshUsb()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.onForeground()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) vm.onBackground((getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive)
+        super.onStop()
     }
 
     override fun onResume() {
@@ -280,6 +315,33 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
-        return super.dispatchKeyEvent(event)
+        return padIsForGames() && isPadKey(event) || super.dispatchKeyEvent(event)
+    }
+
+    /** Sticks and the D-pad move the focus on their own when nobody takes them. */
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        padIsForGames() && event.isFromSource(InputDevice.SOURCE_JOYSTICK) || super.dispatchGenericMotionEvent(event)
+
+    /**
+     * While NeuroPad is on or starting, its presses reach this app like any game. Trying the buttons must not
+     * press things here or leave the app (B is "back"). A TV has no touchscreen, so there they do.
+     */
+    private fun padIsForGames() = !vm.isTv && BridgeState.status.value.isActive
+}
+
+/** A button, D-pad or back press of a gamepad; not of a keyboard, a remote or the volume keys. */
+internal fun isPadKey(event: KeyEvent): Boolean =
+    event.isFromSource(InputDevice.SOURCE_GAMEPAD) &&
+        (KeyEvent.isGamepadButton(event.keyCode) || event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_BACK)
+
+/** A page that is opened from a tab: a way back and a title above its [content]. */
+@Composable
+private fun Page(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        }
+        content()
     }
 }

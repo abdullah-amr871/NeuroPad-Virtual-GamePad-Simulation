@@ -6,13 +6,15 @@ import android.hardware.usb.UsbManager
 import android.os.Build
 import android.view.InputDevice
 import io.github.abdullahamr871.neuropad.BuildConfig
+import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
+import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
 import io.github.abdullahamr871.neuropad.bridge.DaemonInstaller
 import io.github.abdullahamr871.neuropad.bridge.GamepadBridgeService
 import io.github.abdullahamr871.neuropad.bridge.Settings
 import io.github.abdullahamr871.neuropad.bridge.Shell
-import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
+import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import java.io.File
 
@@ -31,24 +33,25 @@ object Diagnostics {
         val counters = BridgeState.counters.value
         val running = GamepadBridgeService.isRunning
         val usbName = BridgeState.usbDeviceName.value
+        val pad = usbName ?: UsbGamepadManager.findCompatible(context)?.let(UsbGamepadManager::displayName)
+            ?: InputGamepads.first(context)?.name
         val virtual = virtualDevice(context, settings)
         return listOf(
             Check(
-                "Shell access",
+                "Connection to Android",
                 when (settings.accessMode) {
                     AccessMode.ROOT -> null
                     else -> AdbConnectionManager.get(context).isConnected
                 },
-                "Mode: ${settings.accessMode.label}",
+                (BridgeState.adb.value as? AdbStatus.Connected)?.let { "port ${it.port}" } ?: settings.accessMode.label,
             ),
-            Check("Bridge service", running, BridgeState.status.value.describe()),
+            Check("NeuroPad is on", running, BridgeState.status.value.describe()),
             Check(
-                "USB gamepad",
-                usbName != null || UsbGamepadManager.findCompatible(context) != null,
-                usbName ?: UsbGamepadManager.findCompatible(context)?.let(UsbGamepadManager::displayName)
-                    ?: "not detected",
+                "Gamepad",
+                pad != null,
+                pad ?: "not detected",
             ),
-            Check("Input reaching the bridge", if (running) counters.usbPackets > 0 else null, "${counters.usbPackets} USB packets"),
+            Check("Buttons reach NeuroPad", if (running) counters.usbPackets > 0 else null, "${counters.usbPackets} packets"),
             Check(
                 "Virtual controller visible to Android",
                 if (running) virtual != null else null,
@@ -57,7 +60,7 @@ object Diagnostics {
             Check(
                 "Android exposes a vibrator on it",
                 if (virtual != null) hasVibrator(virtual) else null,
-                if (virtual == null) "start the bridge first" else "games can only rumble a pad that has one",
+                if (virtual == null) "turn NeuroPad on first" else "games can only rumble a pad that has one",
             ),
             Check(
                 "Rumble commands received",

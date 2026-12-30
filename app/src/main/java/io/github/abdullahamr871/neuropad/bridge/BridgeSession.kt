@@ -4,6 +4,7 @@ import android.content.Context
 import android.hardware.usb.UsbDevice
 import android.util.Log
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
+import io.github.abdullahamr871.neuropad.adb.PhoneVirtualPcHost
 import io.github.abdullahamr871.neuropad.core.ButtonLayout
 import io.github.abdullahamr871.neuropad.core.EmulationProfile
 import io.github.abdullahamr871.neuropad.core.EvdevMapper
@@ -69,14 +70,16 @@ class BridgeSession(
     private var held: IntArray? = null
     private var heldAtNanos = 0L
 
-    private var process: ShellProcess? = null
-    private var stdin: OutputStream? = null
+    @Volatile private var process: ShellProcess? = null
+    @Volatile private var stdin: OutputStream? = null
     private val writeLock = Any()
-    private var mirror: PhoneVibrationMirror? = null
+    @Volatile private var mirror: PhoneVibrationMirror? = null
     private val scheduler = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "NeuroPad-Watchdog") }
     private var watchdog: ScheduledFuture<*>? = null
 
+    /** Set by [stop], which can come from another thread while [start] is still busy. */
     @Volatile private var stopping = false
+    private val stopLock = Any()
     @Volatile private var lostReported = false
     @Volatile private var registered = false
 
@@ -119,6 +122,16 @@ class BridgeSession(
 
     /** Blocking; call from a worker thread. Throws with a user-readable message on failure. */
     fun start() {
+        try {
+            open()
+        } finally {
+            // Turned off meanwhile: what was opened after stop() had cleaned up would stay behind,
+            // a virtual controller without a gamepad.
+            if (stopping) release()
+        }
+    }
+
+    private fun open() {
         BridgeState.resetSession()
         applyHapticSettings()
 
@@ -155,7 +168,7 @@ class BridgeSession(
         write(HidProtocol.register(profile, VIRTUAL_UNIQ))
         val confirmed = registeredLatch.await(if (greeted) 3000 else 1200, TimeUnit.MILLISECONDS)
         daemonError?.let { throw IllegalStateException(it) }
-        if (stopping) return
+        if (stopping) throw turnedOff()
         if (exitedEarly) throw IllegalStateException(explainSilentExit())
         if (greeted && !confirmed) throw IllegalStateException("The driver did not confirm the virtual controller.")
         registered = true
@@ -185,8 +198,8 @@ class BridgeSession(
                 if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad) && !inputHasRumble) {
                     // A pad on a cable that is not in XInput mode, such as a GameSir G8+ MFi
                     // left in Android / HID mode: input works, rumble needs XInput mode.
-                    BridgeState.padNote.value = "Your controller is connected in Android / HID mode, which has no rumble. " +
-                        "Switch it to XInput (Xbox) mode with its mode button or key combination, then reconnect it."
+                    BridgeState.padNote.value = "Your gamepad is in Android mode, which has no rumble. " +
+                        "Switch it to Xbox (XInput) mode with its mode button or key combination, then reconnect it."
                     BridgeState.log("Bridge", "${UsbGamepadManager.displayName(usbPad)} is not in XInput mode")
                 }
             }
@@ -200,7 +213,7 @@ class BridgeSession(
                 BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
             }
         }
-        BridgeState.status.value = BridgeStatus.Running(profile.deviceName)
+        publish(BridgeStatus.Running(profile.deviceName))
         BridgeState.log("Bridge", "Virtual ${profile.label} is live")
     }
 
@@ -217,8 +230,8 @@ class BridgeSession(
         val found = synchronized(candidates) { candidates.toList() }
         if (found.isEmpty()) {
             throw IllegalStateException(
-                if (greeted) "No gamepad found. Connect it with a USB cable or over Bluetooth, then start again."
-                else "The driver on this phone is too old for Bluetooth controllers. Reinstall the app, then start again.",
+                if (greeted) "No gamepad found. Connect it by USB or Bluetooth, then try again."
+                else "The driver on this device is too old for this gamepad. Reinstall the app, then try again.",
             )
         }
         // Prefer the controller Android lists first (the one shown on the Home screen).
@@ -234,17 +247,18 @@ class BridgeSession(
         if (mapper == null) throw IllegalStateException("The driver did not open ${pick.name}.")
         source = Source.INPUT
         BridgeState.usbDeviceName.value = pick.name
+        if (!inputHasRumble && pick.bus == BUS_USB) BridgeState.padNote.value = NO_RUMBLE_ON_CABLE
     }
 
     private fun unreadableUsbPad(dev: UsbDevice): String {
         val name = UsbGamepadManager.displayName(dev)
         val ids = "%04X:%04X".format(dev.vendorId, dev.productId)
         return if (dev.vendorId == UsbGamepadManager.VENDOR_NINTENDO && dev.productId == UsbGamepadManager.PID_SWITCH_PRO) {
-            "The Switch Pro Controller needs a Switch controller driver that this phone's system does not have. " +
+            "The Switch Pro Controller needs a Switch controller driver that this device's system does not have. " +
                 "Try it over Bluetooth; wired support without that driver is planned for NeuroPad 2.2."
         } else {
             "$name ($ids) is connected in a mode NeuroPad can't read yet. If it has a mode switch, set it to " +
-                "XInput / Xbox (X) mode and reconnect it. Otherwise please send the report from Settings > Diagnostics, " +
+                "XInput / Xbox (X) mode and reconnect it. Otherwise please send the report from Settings > Something not working?, " +
                 "so support can be added."
         }
     }
@@ -294,35 +308,42 @@ class BridgeSession(
     }
 
     private fun step(text: String) {
-        BridgeState.status.value = BridgeStatus.Starting(text)
+        publish(BridgeStatus.Starting(text))
         BridgeState.log("Bridge", text)
     }
+
+    /** Shows how far the start is, or ends it when NeuroPad was turned off in the meantime. */
+    private fun publish(status: BridgeStatus) = synchronized(stopLock) {
+        if (stopping) throw turnedOff()
+        BridgeState.status.value = status
+    }
+
+    private fun turnedOff() = IllegalStateException("Turned off while starting")
 
     private fun connectAdb() {
         val manager = AdbConnectionManager.get(context)
         if (manager.isConnected) {
             if (BridgeState.adb.value !is AdbStatus.Connected) {
-                BridgeState.adb.value = AdbStatus.Connected(settings.adbPort)
+                BridgeState.adb.value = AdbStatus.Connected(manager.port)
             }
             return
         }
-        // Same default as 1.0: without a discovered port, try the classic tcpip port.
-        val port = settings.adbPort.takeIf { it > 0 } ?: 5555
         BridgeState.adb.value = AdbStatus.Connecting
-        try {
-            if (!manager.connect(AdbConnectionManager.LOOPBACK, port)) throw IllegalStateException("refused")
-            BridgeState.adb.value = AdbStatus.Connected(port)
-        } catch (e: Throwable) {
-            val reason = e.message ?: e.javaClass.simpleName
-            BridgeState.adb.value = AdbStatus.Failed(reason)
-            throw IllegalStateException(
-                if (settings.accessMode == AccessMode.PORT_5555) {
-                    "ADB port 5555 is closed ($reason). Open it again in the Connection tab."
-                } else {
-                    "Could not reach Wireless debugging on port $port ($reason). Check that it is on and paired."
-                },
-            )
+        // Same default as 1.0: without a known port, try the classic tcpip port.
+        val ports = PhoneVirtualPcHost.openLinks(settings).ifEmpty { listOf(settings.adbPort.takeIf { it > 0 } ?: 5555) }
+        var reason = ""
+        for (port in ports) {
+            try {
+                if (!manager.connect(AdbConnectionManager.LOOPBACK, port)) throw IllegalStateException("refused")
+                BridgeState.adb.value = AdbStatus.Connected(port)
+                return
+            } catch (e: Throwable) {
+                reason = e.message ?: e.javaClass.simpleName
+                BridgeState.log("Bridge", "Port $port did not connect: $reason")
+            }
         }
+        BridgeState.adb.value = AdbStatus.Failed(reason)
+        throw IllegalStateException("The connection is closed. Tap Connection to connect again.")
     }
 
     /** @return true when the daemon greeted us (2.x), false on silence, exit or error. */
@@ -350,7 +371,7 @@ class BridgeSession(
         val lower = stray.lowercase()
         return when {
             "not found" in lower || "no such file" in lower ->
-                "The driver is not installed on this phone. Run the PC installer once."
+                "The driver is not installed on this device. Run the PC installer once."
             "denied" in lower || "inaccessible" in lower || "not executable" in lower ->
                 "Android refused to run the driver (${stray.take(80)})."
             stray.isNotEmpty() -> "The driver stopped right away (${stray.take(80)})."
@@ -422,7 +443,7 @@ class BridgeSession(
                 // The driver reports this only once, so it is remembered for later tests.
                 inputRumbleFailed = true
                 BridgeState.padRumble.value = false
-                BridgeState.rumbleTest.value = "The controller refused the rumble command. Send the report from Settings > Diagnostics."
+                BridgeState.rumbleTest.value = "The gamepad refused to rumble. Send the report from Settings > Something not working?"
                 BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
             }
             "error" -> {
@@ -455,7 +476,7 @@ class BridgeSession(
 
     private fun friendlyDaemonError(message: String): String = when {
         "/dev/uhid" in message ->
-            "This phone does not let the shell user create virtual controllers ($message)."
+            "This device does not let the shell user create virtual controllers ($message)."
         else -> "Driver error: $message"
     }
 
@@ -609,10 +630,10 @@ class BridgeSession(
         BridgeState.log("Rumble", if (lastRumbleWriteOk) "Test sent to the gamepad" else "Test failed: the gamepad did not accept the rumble command")
         BridgeState.rumbleTest.value = when {
             source == Source.INPUT && inputRumbleFailed ->
-                "The controller refused the rumble command. Send the report from Settings > Diagnostics."
-            lastRumbleWriteOk -> "Test sent to the controller. If it did not vibrate, it may have no rumble motors."
-            BridgeState.padRumble.value == false -> "Not sent: this controller offers no rumble over this connection."
-            else -> "The controller refused the rumble command. Send the report from Settings > Diagnostics."
+                "The gamepad refused to rumble. Send the report from Settings > Something not working?"
+            lastRumbleWriteOk -> "Test sent. If the gamepad did not vibrate, it may have no motors."
+            BridgeState.padRumble.value == false -> "Not sent: this gamepad has no rumble over this connection."
+            else -> "The gamepad refused to rumble. Send the report from Settings > Something not working?"
         }
         synchronized(scheduler) {
             if (!scheduler.isShutdown) {
@@ -652,7 +673,7 @@ class BridgeSession(
         if (blocked) {
             BridgeState.log("Haptics", "Rumble on the phone is paused: turn off \"Vibrate input devices\" in Developer options")
         } else if (wantPhone && !phoneRumble.available) {
-            BridgeState.log("Haptics", "Rumble on the phone: this phone reports no vibration motor")
+            BridgeState.log("Haptics", "Rumble on the phone: this device has no vibration motor")
         }
     }
 
@@ -662,6 +683,7 @@ class BridgeSession(
         source = Source.USB
         BridgeState.usbDeviceName.value = name
         BridgeState.padRumble.value = usb.hasRumbleEndpoint
+        if (!usb.hasRumbleEndpoint) BridgeState.padNote.value = NO_RUMBLE_ON_CABLE
         // Some pads also show up as a HID gamepad that Android reads by itself (a second
         // interface the app does not claim). Every press would then arrive twice.
         write(HidProtocol.evdevHide(device.vendorId, device.productId))
@@ -746,15 +768,7 @@ class BridgeSession(
         Shell.closeQuietly(p)
     }
 
-    fun stop() {
-        if (stopping) return
-        stopping = true
-        ready.countDown()
-        registeredLatch.countDown()
-        synchronized(scheduler) {
-            watchdog?.cancel(false)
-            scheduler.shutdownNow()
-        }
+    private fun release() {
         mirror?.stop()
         mirror = null
         writePadRumble(0, 0)
@@ -762,6 +776,23 @@ class BridgeSession(
         usb.disconnect()
         usb.unregister()
         closeProcess()
+    }
+
+    fun stop() {
+        synchronized(stopLock) {
+            if (stopping) return
+            stopping = true
+        }
+        // Whatever start() is waiting for will not come any more.
+        scanLatch.countDown()
+        openLatch.countDown()
+        ready.countDown()
+        registeredLatch.countDown()
+        synchronized(scheduler) {
+            watchdog?.cancel(false)
+            scheduler.shutdownNow()
+        }
+        release()
         // Closing the pipe makes the daemon exit (stdin EOF) and the kernel destroy the
         // virtual controller. Leftovers from a crash are swept at the next start instead of
         // here, where a delayed `killall` could hit the daemon of a quick restart.
@@ -776,6 +807,8 @@ class BridgeSession(
         const val VIRTUAL_UNIQ = "aa:bb:cc:dd:ee:ff"
         const val UHID_OUTPUT_REPORT = 1
         const val BUS_USB = 0x03
+        private const val NO_RUMBLE_ON_CABLE = "This gamepad offers no rumble on Android. If it has an Xbox (XInput) mode, " +
+            "switch it to that and reconnect it."
         const val BUS_BLUETOOTH = 0x05
         const val TAG = "NeuroPad/Rumble"
 

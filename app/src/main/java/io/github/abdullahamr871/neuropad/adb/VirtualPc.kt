@@ -92,7 +92,7 @@ class VirtualPc(private val host: Host) {
         host.log("$ adb tcpip 5555")
         val error = host.openPort(port)
         if (error != NEEDS_PAIRING || !mayPairAgain) return error
-        host.log("The phone no longer knows NeuroPad, so it needs a new code")
+        host.log("Android no longer knows NeuroPad, so it needs a new code")
         host.forgetPairing()
         return open(report, mayPairAgain = false)
     }
@@ -108,7 +108,7 @@ class VirtualPc(private val host: Host) {
     }
 
     companion object {
-        const val NEEDS_PAIRING = "The phone no longer knows NeuroPad. Tap Pair again."
+        const val NEEDS_PAIRING = "Android no longer knows NeuroPad. Tap Pair again."
 
         /** With the port already open, Wi-Fi and Wireless debugging are not needed any more. */
         fun need(usbDebugging: Boolean, wifi: Boolean, wirelessDebugging: Boolean, portOpen: Boolean): Need = when {

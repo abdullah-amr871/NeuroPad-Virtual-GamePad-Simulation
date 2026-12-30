@@ -1,9 +1,10 @@
 package io.github.abdullahamr871.neuropad.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -12,21 +13,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,8 +39,10 @@ import io.github.abdullahamr871.neuropad.BuildConfig
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
 import kotlin.math.roundToInt
 
+/** The Settings tab: what most people change on top, the rest folded away. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit) {
+fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit, onNavigate: (Int) -> Unit = {}) {
     val log by BridgeState.log.collectAsStateWithLifecycle()
     val status by BridgeState.status.collectAsStateWithLifecycle()
     val counters by BridgeState.counters.collectAsStateWithLifecycle()
@@ -49,47 +54,52 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit) {
                 "Strength", "%.1fx".format(vm.rumbleGain),
                 vm.rumbleGain, 0.5f..8f, steps = 14,
             ) { vm.updateGain((it * 2).roundToInt() / 2f) }
-            Hint("Games usually ask for gentle rumble that small motors barely show. 4x is the default.")
+            if (vm.canVibrate) SwitchRow("Vibrate the phone too", "For gamepads that cannot rumble.", vm.phoneRumble, vm::updatePhoneRumble)
+        }
 
-            Text("Shortest rumble", fontWeight = FontWeight.Medium)
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        Panel(title = "While you play") {
+            SwitchRow(
+                "Turn on by itself",
+                "When a gamepad connects. NeuroPad always turns off when it disconnects.",
+                vm.autoStart, vm::updateAutoStart,
+            )
+            if (!vm.batteryExempt) {
+                Warning("Android may stop NeuroPad during long sessions.")
+                SideButton("Let NeuroPad keep running", onClick = vm::requestBatteryExemption)
+            }
+        }
+
+        Panel {
+            OpenRow("Connection", "How NeuroPad reaches Android", Icons.Rounded.Link) { onNavigate(AppViewModel.TAB_CONNECTION) }
+            OpenRow("Support NeuroPad", "Donate, or help for free", Icons.Rounded.Favorite, SupportRed) { onNavigate(AppViewModel.TAB_SUPPORT) }
+        }
+    }, second = {
+        FoldingPanel("More rumble options") {
+            SwitchRow(
+                "Only rumble from games",
+                "Keeps typing, taps and notifications off the gamepad.",
+                vm.muteSystemHaptics, vm::updateMuteSystem,
+            )
+
+            Text("Shortest rumble", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0 to "Off", 40 to "40 ms", 80 to "80 ms", 120 to "120 ms", 200 to "200 ms").forEach { (ms, label) ->
                     FilterChip(selected = vm.minPulseMs == ms, onClick = { vm.updateMinPulse(ms) }, label = { Text(label) })
                 }
             }
-            Hint("Games often send ticks of 10-20 ms that a phone can play but gamepad motors cannot. Shorter pulses are stretched to this length.")
+            Hint("Makes very short rumble long enough to feel.")
 
-            SwitchRow(
-                "Ignore system vibration",
-                "Android also forwards taps, keyboard clicks and notifications to the controller. This keeps them off the gamepad.",
-                vm.muteSystemHaptics, vm::updateMuteSystem,
-            )
-
-            SwitchRow(
-                "Rumble on the phone too",
-                "Plays game rumble on the phone's own vibration motor as well. Useful for gamepads without rumble motors.",
-                vm.phoneRumble, vm::updatePhoneRumble,
-            )
-
-            Text("Stuck-motor guard", fontWeight = FontWeight.Medium)
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            Text("Stop stuck rumble after", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0 to "Off", 500 to "0.5 s", 2000 to "2 s", 5000 to "5 s", 10000 to "10 s").forEach { (ms, label) ->
                     FilterChip(selected = vm.rumbleTimeoutMs == ms, onClick = { vm.updateTimeout(ms) }, label = { Text(label) })
                 }
             }
-            Hint("Stops the motors if a game goes silent without switching rumble off.")
-        }
+            Hint("Stops the motors if a game forgets to.")
 
-        Panel(title = "Phone-vibration fallback") {
             SwitchRow(
-                "Mirror phone vibration",
-                "For games that only vibrate the phone. Pauses itself once real controller rumble arrives.",
+                "Send phone vibration to the gamepad",
+                "For games that only vibrate the phone.",
                 vm.phoneFallback, vm::updateFallback,
             )
             if (vm.phoneFallback) {
@@ -103,38 +113,7 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit) {
             }
         }
 
-        Panel(title = "Controls") {
-            SwitchRow(
-                "Start when the gamepad connects",
-                "The bridge always stops by itself when the gamepad disconnects. With this on it also starts by itself.",
-                vm.autoStart, vm::updateAutoStart,
-            )
-            SwitchRow(
-                "Select + Start = Home",
-                "Pressing both together sends the Home / Guide / PS button.",
-                vm.homeCombo, vm::updateHomeCombo,
-            )
-        }
-
-    }, second = {
-        Panel(title = "Background") {
-            StatusRow(
-                "Battery optimisation",
-                if (vm.batteryExempt) "NeuroPad may keep running during long sessions." else "Android may stop the bridge while you play.",
-                if (vm.batteryExempt) Tone.GOOD else Tone.WARN,
-            )
-            if (!vm.batteryExempt) {
-                OutlinedButton(onClick = vm::requestBatteryExemption, modifier = Modifier.fillMaxWidth()) {
-                    Text("Allow background activity")
-                }
-            }
-            Hint("Tip: add the NeuroPad tile to Quick Settings to switch the bridge from inside a game.")
-        }
-
-        Panel(
-            title = "Diagnostics",
-            trailing = { TextButton(onClick = vm::refreshChecks) { Text("Refresh") } },
-        ) {
+        FoldingPanel("Something not working?") {
             vm.checks.forEach { check ->
                 StatusRow(
                     check.title, check.detail,
@@ -145,13 +124,16 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit) {
                     },
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = vm::buildReport, modifier = Modifier.weight(1f)) { Text("Full report") }
-                OutlinedButton(onClick = vm::shareReport, modifier = Modifier.weight(1f)) { Text("Share report") }
+            SideButton("Report a problem") { vm.openUrl(AppViewModel.REPO_URL + "/issues") }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SideButton("Full report", Modifier.weight(1f), onClick = vm::buildReport)
+                SideButton("Share report", Modifier.weight(1f), onClick = vm::shareReport)
             }
-        }
-
-        Panel(title = "Activity log") {
+            Text("Activity", fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            StatLine("Button updates received", counters.usbPackets.toString())
+            StatLine("Sent to games", counters.reportsSent.toString())
+            StatLine("Rumble commands from games", counters.rumbleReports.toString())
+            StatLine("Added delay", "%.2f ms".format(counters.bridgeLatencyMs))
             SelectionContainer {
                 Text(
                     if (log.isEmpty()) "Nothing yet." else log.takeLast(40).joinToString("\n"),
@@ -159,33 +141,19 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit) {
                     fontSize = 11.sp,
                     lineHeight = 15.sp,
                     color = Np.TextDim,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Np.Background).verticalScroll(rememberScrollState()).padding(10.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Np.Background).verticalScroll(rememberScrollState()).padding(12.dp),
                 )
             }
         }
 
-        Panel(title = "About") {
-            Text("NeuroPad ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Hint(
-                "Brings rumble to USB gamepads on Android by presenting them as a wireless controller. " +
-                    "Built for and tested on the GameSir G8 Plus (MFi)."
-            )
-            Hint("Designed and programmed by Abdullah Amr Maged. Open source under the MIT licence.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { vm.openUrl(AppViewModel.REPO_URL) }, modifier = Modifier.weight(1f)) {
-                    Text("GitHub")
-                }
-                OutlinedButton(onClick = { vm.openUrl(AppViewModel.REPO_URL + "/issues") }, modifier = Modifier.weight(1f)) {
-                    Text("Report a problem")
-                }
-            }
-            Button(
-                onClick = onQuit,
-                colors = ButtonDefaults.buttonColors(containerColor = Np.Red.copy(alpha = 0.18f), contentColor = Np.Red),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Stop the bridge and quit") }
+        FoldingPanel("About", summary = BuildConfig.VERSION_NAME) {
+            Hint("Brings rumble to gamepads on Android. Designed and programmed by Abdullah Amr Maged. Open source under the MIT licence.")
+            Hint("Xbox and PlayStation names and logos belong to Microsoft and Sony, who are not involved in NeuroPad.")
+            SideButton("NeuroPad on GitHub") { vm.openUrl(AppViewModel.REPO_URL) }
         }
+
+        TextButton(onClick = onQuit, modifier = Modifier.fillMaxWidth()) { Text("Turn off and quit", color = Np.Red) }
     })
 
     vm.report?.let { text ->
@@ -211,13 +179,10 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit) {
 }
 
 @Composable
-private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, fontWeight = FontWeight.Medium)
-            Hint(detail)
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
+private fun StatLine(label: String, value: String) {
+    Row {
+        Text(label, color = Np.TextDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -235,6 +200,9 @@ private fun SliderRow(
             Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
             Text(valueText, color = Np.Cyan, fontWeight = FontWeight.SemiBold)
         }
-        Slider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range, steps = steps)
+        Slider(
+            value = value.coerceIn(range), onValueChange = onChange, valueRange = range, steps = steps,
+            colors = SliderDefaults.colors(inactiveTrackColor = Np.SurfaceHigh, inactiveTickColor = Np.Outline, activeTickColor = Color.White.copy(alpha = 0.5f)),
+        )
     }
 }

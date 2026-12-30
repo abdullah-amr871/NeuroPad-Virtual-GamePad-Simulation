@@ -46,7 +46,7 @@ object RemoteAdbSetup {
             } catch (_: TimeoutException) {
                 return "The $device did not answer at $address:$connectPort. Check the IP address and the port under \"IP address & Port\"."
             } catch (e: AdbPairingRequiredException) {
-                return if (device == "phone") VirtualPc.NEEDS_PAIRING else "The $device does not know this phone yet. Pair first."
+                return if (device == "phone") VirtualPc.NEEDS_PAIRING else "The $device does not know NeuroPad yet. Pair first."
             } catch (e: Exception) {
                 return "Could not connect to $address:$connectPort (${e.message ?: e.javaClass.simpleName}). " +
                     "Use the port shown under \"IP address & Port\" on the $device's Wireless debugging screen."
@@ -113,7 +113,7 @@ object RemoteAdbSetup {
         }
         return "The $device accepted the request, but port 5555 did not open ($lastError). " +
             if (device == "TV") "Some TVs block it; try again, or use \"Network debugging\" in the TV's Developer options if it has one."
-            else "Some phones block it; try again, or keep using Wireless debugging."
+            else "Some devices block it; try again, or keep using Wireless debugging."
     }
 
     internal fun <T> withTimeout(seconds: Long, block: () -> T): T {

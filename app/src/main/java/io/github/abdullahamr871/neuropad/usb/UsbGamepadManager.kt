@@ -292,16 +292,12 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
     }
 
     private fun sendWithRequest(conn: UsbDeviceConnection, ep: UsbEndpoint, packet: ByteArray): Boolean {
+        // Waiting with a time limit needs Android 8. Without one, a gamepad that never answers would block us.
+        if (Build.VERSION.SDK_INT < 26) return false
         val request = UsbRequest()
         return try {
             if (!request.initialize(conn, ep)) return false
-            // queue(ByteBuffer) is API 26; Android 7.x has only the (buffer, length) form.
-            val queued = if (Build.VERSION.SDK_INT >= 26) {
-                request.queue(ByteBuffer.wrap(packet))
-            } else {
-                @Suppress("DEPRECATION") request.queue(ByteBuffer.wrap(packet), packet.size)
-            }
-            if (!queued) return false
+            if (!request.queue(ByteBuffer.wrap(packet))) return false
             // Only this request is ever queued on the connection; input is read with bulkTransfer.
             synchronized(conn) { conn.requestWait(WRITE_TIMEOUT_MS.toLong()) } != null
         } catch (_: Exception) {
@@ -363,7 +359,7 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
 
         fun displayName(dev: UsbDevice): String =
             listOfNotNull(dev.manufacturerNameOrNull(), dev.productNameOrNull())
-                .joinToString(" ").ifBlank { "USB gamepad" }
+                .joinToString(" ").ifBlank { "Gamepad" }
 
         private fun UsbDevice.productNameOrNull(): String? = try {
             productName?.trim()?.takeIf { it.isNotEmpty() }

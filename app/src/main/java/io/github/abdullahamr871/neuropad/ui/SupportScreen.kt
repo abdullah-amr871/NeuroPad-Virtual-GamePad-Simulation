@@ -1,8 +1,7 @@
 package io.github.abdullahamr871.neuropad.ui
 
-import androidx.compose.foundation.BorderStroke
+import android.view.KeyEvent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,12 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeveloperBoard
@@ -27,34 +27,46 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val KofiRed = Color(0xFFFF5E5B)
+val SupportRed = Color(0xFFFF5E5B)
 private val PayPalBlue = Color(0xFF0070E0)
-private val Gold = Color(0xFFFFC94D)
 
-/** The Support tab: donation links, what they pay for, and free ways to help. */
+/** Donation links, what they pay for, and free ways to help. */
 @Composable
 fun SupportScreen(vm: AppViewModel) {
     TwoPane(first = {
-        SupportHero()
+        Text("NeuroPad is free and made by one developer", fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
+        Hint("If it brought rumble back to your gamepad, a small donation keeps it growing.")
         DonateButton(
             icon = Icons.Rounded.LocalCafe,
             title = "Buy me a coffee on Ko-fi",
             subtitle = "One-time or monthly, any amount",
-            brand = KofiRed,
+            brand = SupportRed,
         ) { vm.openUrl(AppViewModel.KOFI_URL) }
         DonateButton(
             icon = Icons.Rounded.Payments,
@@ -64,55 +76,20 @@ fun SupportScreen(vm: AppViewModel) {
         ) { vm.openUrl(AppViewModel.PAYPAL_URL) }
     }, second = {
         Panel(title = "Where your support goes") {
-            GoalRow(Icons.Rounded.SportsEsports, Np.Cyan, "More controllers", "Test and confirm rumble on more gamepads")
-            GoalRow(Icons.Rounded.Memory, Np.Green, "RTX 5060 Ti", "Faster builds and AI research")
-            GoalRow(Icons.Rounded.DeveloperBoard, Np.Amber, "Raspberry Pi", "Hardware and controller experiments")
-            GoalRow(Icons.Rounded.School, Np.Violet, "PhD in the USA", "The long-term goal behind all of this")
+            GoalRow(Icons.Rounded.SportsEsports, "More gamepads", "Test and confirm rumble on more of them")
+            GoalRow(Icons.Rounded.Memory, "RTX 5060 Ti", "Faster builds and AI research")
+            GoalRow(Icons.Rounded.DeveloperBoard, "Raspberry Pi", "Hardware and gamepad experiments")
+            GoalRow(Icons.Rounded.School, "PhD in the USA", "The long-term goal behind all of this")
         }
-
         Panel(title = "Free ways to help") {
-            LinkRow(Icons.Rounded.Star, Gold, "Star NeuroPad on GitHub", "Helps other gamers find it") {
+            OpenRow("Star NeuroPad on GitHub", "Helps other players find it", Icons.Rounded.Star, Np.Amber) {
                 vm.openUrl(AppViewModel.REPO_URL)
             }
-            LinkRow(Icons.Rounded.Forum, Np.Cyan, "Tell us your controller", "Add it to the tested list in Discussions") {
+            OpenRow("Tell us your gamepad", "Add it to the tested list", Icons.Rounded.Forum, Np.Cyan) {
                 vm.openUrl(AppViewModel.REPO_URL + "/discussions")
             }
         }
-
-        Text(
-            "NeuroPad stays free and open source, with or without a donation. Thank you for using it!",
-            color = Np.TextDim,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
     })
-}
-
-@Composable
-private fun SupportHero() {
-    Box(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Np.Accent).padding(20.dp),
-    ) {
-        Column {
-            Box(
-                Modifier.size(52.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
-            }
-            Spacer(Modifier.height(14.dp))
-            Text("Support NeuroPad", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Built by one developer in free time. If NeuroPad brought rumble back to your controller, " +
-                    "a small donation keeps it growing.",
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-            )
-        }
-    }
 }
 
 @Composable
@@ -132,7 +109,7 @@ private fun DonateButton(icon: ImageVector, title: String, subtitle: String, bra
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
         }
         Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White)
@@ -140,61 +117,50 @@ private fun DonateButton(icon: ImageVector, title: String, subtitle: String, bra
 }
 
 @Composable
-private fun GoalRow(icon: ImageVector, tint: Color, title: String, detail: String) {
+private fun GoalRow(icon: ImageVector, title: String, detail: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-            Text(detail, color = Np.TextDim, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun LinkRow(icon: ImageVector, tint: Color, title: String, detail: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-            Text(detail, color = Np.TextDim, fontSize = 13.sp)
-        }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Np.TextDim)
-    }
-}
-
-/** A small card on the Home screen that leads to the Support tab. */
-@Composable
-fun SupportBanner(onOpen: () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(Np.AccentSoft)
-            .border(BorderStroke(1.dp, Np.Violet.copy(alpha = 0.5f)), shape)
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        Box(
-            Modifier.size(42.dp).clip(CircleShape).background(KofiRed),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.Favorite, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-        }
+        Icon(icon, contentDescription = null, tint = Np.Violet, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text("Enjoying NeuroPad?", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("Support development with Ko-fi or PayPal", color = Np.TextDim, fontSize = 13.sp)
+            Text(title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+            Text(detail, color = Np.TextDim, fontSize = 14.sp)
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = "Open support", tint = Np.Text)
     }
 }
+
+/** Shown every time the app is opened. */
+@Composable
+fun SupportReminder(vm: AppViewModel, onClose: () -> Unit) {
+    fun open(url: String) {
+        onClose()
+        vm.openUrl(url)
+    }
+    // A gamepad or a remote starts at "Not now": a press meant for a game must not open a link.
+    val notNow = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Np.SurfaceHigh,
+        icon = { Icon(Icons.Rounded.Favorite, contentDescription = null, tint = SupportRed, modifier = Modifier.size(32.dp)) },
+        title = { Text("Support NeuroPad") },
+        text = {
+            Column(
+                // Nor may it open one when Android puts the focus elsewhere, as it does when the screen turns.
+                Modifier.verticalScroll(rememberScrollState()).onPreviewKeyEvent { isPadPress(it.nativeKeyEvent) },
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("NeuroPad is free and made by one developer. If it brought rumble back to your gamepad, please consider a small donation.", fontSize = 15.sp, lineHeight = 21.sp)
+                DonateButton(Icons.Rounded.LocalCafe, "Ko-fi", "One-time or monthly", SupportRed) { open(AppViewModel.KOFI_URL) }
+                DonateButton(Icons.Rounded.Payments, "PayPal", "Any amount", PayPalBlue) { open(AppViewModel.PAYPAL_URL) }
+            }
+        },
+        confirmButton = {
+            val input = LocalInputModeManager.current.inputMode
+            LaunchedEffect(input) { if (input == InputMode.Keyboard) notNow.requestFocus() }
+            TextButton(onClick = onClose, modifier = Modifier.focusRequester(notNow)) { Text("Not now") }
+        },
+    )
+}
+
+/** The A button of a gamepad, or the "OK" that Android makes of it. */
+private fun isPadPress(event: KeyEvent) = isPadKey(event) &&
+    (event.keyCode == KeyEvent.KEYCODE_BUTTON_A || event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER)

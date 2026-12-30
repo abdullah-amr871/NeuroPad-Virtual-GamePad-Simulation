@@ -2,101 +2,54 @@ package io.github.abdullahamr871.neuropad.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.abdullahamr871.neuropad.R
-import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
 import io.github.abdullahamr871.neuropad.bridge.BridgeStatus
-import io.github.abdullahamr871.neuropad.bridge.RumbleSource
-import io.github.abdullahamr871.neuropad.core.EmulationProfile
 
-/** True while the screen is laid out as two side-by-side panes. */
-val LocalTwoPane = compositionLocalOf { false }
-
-/**
- * The layout of every screen. On a narrow window (a phone held upright) [first] and
- * [second] are stacked in one scrolling column. From 600 dp of width (a phone held
- * sideways, a foldable, a tablet) they become two columns that scroll independently, so
- * the main control of a screen stays in view while the details are browsed.
- */
-@Composable
-fun TwoPane(first: @Composable () -> Unit, second: @Composable () -> Unit) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 600.dp) {
-            CompositionLocalProvider(LocalTwoPane provides true) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    for (pane in listOf(first, second)) {
-                        Column(
-                            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())
-                                .padding(vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) { pane() }
-                    }
-                }
-            }
-        } else {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                first()
-                second()
-            }
-        }
-    }
-}
+/** What the user can do now: one title, one sentence, one button. */
+private class Now(val title: String, val text: String, val button: String?, val icon: ImageVector, val action: () -> Unit)
 
 @Composable
 fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit) {
@@ -108,233 +61,128 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
     val padNote by BridgeState.padNote.collectAsStateWithLifecycle()
     val rumbleTest by BridgeState.rumbleTest.collectAsStateWithLifecycle()
 
+    val pad = connectedPad ?: vm.detectedPad
+    val linked = adb is AdbStatus.Connected || vm.linkReady
+    val on = status is BridgeStatus.Running
+    val openConnection = { onNavigate(AppViewModel.TAB_CONNECTION) }
+
+    val now = when (val s = status) {
+        is BridgeStatus.Running -> Now("NeuroPad is on", "Open your game and play.", null, Icons.Rounded.PowerSettingsNew, onStart)
+        is BridgeStatus.Starting -> Now("Starting", s.step, null, Icons.Rounded.PowerSettingsNew, onStart)
+        is BridgeStatus.Failed -> Now("Could not start", s.message, "Try again", Icons.Rounded.PowerSettingsNew, onStart)
+        BridgeStatus.Stopped -> when {
+            !linked && adb is AdbStatus.Connecting -> Now("Connecting", "This takes a few seconds.", null, Icons.Rounded.Link, openConnection)
+            !linked -> Now("Set up the connection", "NeuroPad shows you each step.", "Start setup", Icons.Rounded.Link, openConnection)
+            pad == null -> Now(
+                "Connect your gamepad", "Plug it in, or pair it over Bluetooth.", "Open Bluetooth settings",
+                Icons.Rounded.SportsEsports, vm::openBluetoothSettings,
+            )
+            else -> Now("Ready to play", "Turn NeuroPad on, then open your game.", "Turn on", Icons.Rounded.PowerSettingsNew, onStart)
+        }
+    }
+
     TwoPane(first = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Np.Accent),
-                contentAlignment = Alignment.Center,
+        if (!LocalTwoPane.current) Header { onNavigate(AppViewModel.TAB_SUPPORT) }
+        // Sideways the screen is short: the text and the button under the drawing need about 200 dp.
+        val artWidth = ((LocalPaneHeight.current - 200.dp) * PAD_ART_RATIO).coerceIn(150.dp, 420.dp)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            PadArt(
+                gripped = pad != null, lit = on, heavy = rumble.left, light = rumble.right,
+                label = if (on) "Turn off" else now.button ?: now.title,
+                modifier = if (LocalTwoPane.current) Modifier.widthIn(max = artWidth) else Modifier.padding(vertical = 12.dp),
+                onClick = now.action,
             ) {
-                Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(40.dp))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text("NeuroPad", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Rumble for USB and Bluetooth gamepads", color = Np.TextDim, fontSize = 13.sp)
+                when {
+                    on -> Unit
+                    status is BridgeStatus.Starting || now.title == "Connecting" -> CircularProgressIndicator(color = Np.Cyan, strokeWidth = 4.dp)
+                    else -> Icon(
+                        now.icon, contentDescription = null, modifier = Modifier.size(44.dp),
+                        tint = if (linked && pad != null) Color.White else Np.TextDim,
+                    )
+                }
             }
         }
-
-        PowerCard(status, padPresent = connectedPad != null || vm.detectedPad != null, onToggle = onStart)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                now.title, fontSize = if (LocalTwoPane.current) 22.sp else 26.sp, lineHeight = if (LocalTwoPane.current) 28.sp else 32.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                color = if (status is BridgeStatus.Failed) Np.Red else Np.Text,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(now.text, color = Np.TextDim, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+        }
+        now.button?.let { MainButton(it, onClick = now.action) }
+        if (on) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SideButton("Test rumble", Modifier.weight(1f)) { vm.testRumble(255, 255) }
+                SideButton("Turn off", Modifier.weight(1f), onClick = onStart)
+            }
+            rumbleTest?.let { Hint(it) }
+        }
     }, second = {
-        Panel(title = "Checklist") {
-            val shellTone: Tone
-            val shellDetail: String
-            when {
-                vm.accessMode == AccessMode.ROOT -> {
-                    shellTone = Tone.GOOD
-                    shellDetail = "Root mode"
-                }
-                adb is AdbStatus.Connected -> {
-                    shellTone = Tone.GOOD
-                    shellDetail = "${vm.accessMode.label}, connected"
-                }
-                adb is AdbStatus.Connecting -> {
-                    shellTone = Tone.WARN
-                    shellDetail = "Connecting"
-                }
-                adb is AdbStatus.Failed -> {
-                    shellTone = Tone.BAD
-                    shellDetail = "${vm.accessMode.label}: ${(adb as AdbStatus.Failed).message}"
-                }
-                else -> {
-                    shellTone = Tone.IDLE
-                    shellDetail = "${vm.accessMode.label}, not connected yet"
-                }
-            }
-            Box(Modifier.clickable { onNavigate(AppViewModel.TAB_CONNECTION) }) {
-                StatusRow("System access", shellDetail, shellTone) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Open connection", tint = Np.TextDim)
-                }
-            }
-            val pad = connectedPad ?: vm.detectedPad
-            StatusRow(
-                "Gamepad",
+        if (LocalTwoPane.current) Header { onNavigate(AppViewModel.TAB_SUPPORT) }
+        // The three steps, in the order they are done.
+        Panel {
+            StepRow(
+                1, "Connection",
                 when {
-                    connectedPad != null -> "$connectedPad, bridged"
-                    pad != null -> "$pad, detected"
-                    else -> "Plug your gamepad in or pair it over Bluetooth"
+                    linked -> "Ready"
+                    adb is AdbStatus.Connecting -> "Connecting"
+                    adb is AdbStatus.Failed -> "Needs attention"
+                    else -> "Not set up"
                 },
-                when {
-                    connectedPad != null -> Tone.GOOD
-                    pad != null -> Tone.INFO
-                    else -> Tone.IDLE
-                },
+                if (linked) StepState.DONE else StepState.NOW, openConnection,
             )
-            StatusRow(
-                "Virtual controller",
-                if (status is BridgeStatus.Running) "${vm.profile.label}, visible to games" else vm.profile.label,
-                if (status is BridgeStatus.Running) Tone.GOOD else Tone.IDLE,
-            )
+            StepRow(2, "Gamepad", pad ?: "Not connected", if (pad != null) StepState.DONE else if (linked) StepState.NOW else StepState.LATER)
+            StepRow(3, "Games see", vm.profile.console, StepState.DONE) { onNavigate(AppViewModel.TAB_CONTROLLER) }
         }
-
-        Panel(title = "Appear to games as") {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                EmulationProfile.entries.forEach { profile ->
-                    ProfileChip(profile, selected = profile == vm.profile) { vm.selectProfile(profile) }
-                }
+        if (on && (padRumble == false || padNote != null)) {
+            Panel {
+                // Without a note, this is a Bluetooth pad whose Android driver has no rumble.
+                Warning(padNote ?: "This gamepad has no rumble over Bluetooth on Android. Try it with a USB cable.")
+                if (vm.canVibrate) SwitchRow("Vibrate the phone too", "For gamepads that cannot rumble.", vm.phoneRumble, vm::updatePhoneRumble)
             }
-            Hint(
-                when (vm.profile) {
-                    EmulationProfile.XBOX_360 -> "Most compatible layout. Try a wireless profile if a game shows no rumble."
-                    EmulationProfile.XBOX_WIRELESS, EmulationProfile.XBOX_SERIES ->
-                        "Seen as a Bluetooth Xbox pad. Trigger rumble is blended into the main motors."
-                    EmulationProfile.DUALSHOCK4 -> "PlayStation button prompts. Rumble depends on the kernel driver of your phone."
-                    EmulationProfile.DUALSENSE -> "PlayStation 5 pad over the hid-playstation driver, where the kernel has it."
-                },
-            )
         }
-
-        Panel(
-            title = "Rumble",
-            trailing = {
-                when (rumble.source) {
-                    RumbleSource.CONTROLLER_RUMBLE -> Pill("from game", Tone.GOOD)
-                    RumbleSource.PHONE_VIBRATION -> Pill("phone vibration", Tone.INFO)
-                    RumbleSource.TEST -> Pill("test", Tone.WARN)
-                    RumbleSource.NONE -> Unit
-                }
-            },
-        ) {
-            if (padRumble == false || padNote != null) {
-                // Bluetooth pads whose Android driver has no rumble (GameSir G8 and others in
-                // Bluetooth mode), or USB pads in a mode without a rumble endpoint.
-                Text(
-                    padNote ?: ("This controller cannot rumble over this connection on Android. " +
-                        "Connect it with a USB cable for rumble, or let the phone vibrate instead."),
-                    color = Np.Amber, fontSize = 13.sp,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Rumble on the phone too", fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    Switch(checked = vm.phoneRumble, onCheckedChange = vm::updatePhoneRumble)
-                }
-            }
-            Meter("Heavy motor (left)", rumble.left)
-            Meter("Light motor (right)", rumble.right)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { vm.testRumble(255, 0) }, modifier = Modifier.weight(1f)) { Text("Heavy") }
-                FilledTonalButton(onClick = { vm.testRumble(0, 255) }, modifier = Modifier.weight(1f)) { Text("Light") }
-                FilledTonalButton(onClick = { vm.testRumble(255, 255) }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Vibration, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Both")
-                }
-            }
-            rumbleTest?.let { Text(it, color = Np.TextDim, fontSize = 13.sp) }
-        }
-
-        SupportBanner { onNavigate(AppViewModel.TAB_SUPPORT) }
     })
 }
 
 @Composable
-private fun PowerCard(status: BridgeStatus, padPresent: Boolean, onToggle: () -> Unit) {
-    val active = status is BridgeStatus.Running
-    val starting = status is BridgeStatus.Starting
-    // The halo grows once when the bridge comes up. (A never-ending pulse would keep the
-    // screen redrawing, and the GPU busy, for as long as the app is open during a game.)
-    val halo by animateFloatAsState(if (active) 1.06f else 0.9f, tween(500), label = "halo")
-    // Sideways the screen is short: a smaller button keeps the status text visible.
-    val outer = if (LocalTwoPane.current) 112.dp else 156.dp
-    val inner = if (LocalTwoPane.current) 88.dp else 124.dp
-    Panel {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.size(outer).scale(halo).clip(CircleShape)
-                        .background(if (active) Np.AccentSoft else Brush.linearGradient(listOf(Np.SurfaceHigh, Np.SurfaceHigh))),
-                )
-                Box(
-                    Modifier.size(inner).clip(CircleShape)
-                        .background(if (active) Np.Accent else Brush.linearGradient(listOf(Np.SurfaceHigh, Np.Surface)))
-                        .border(2.dp, if (active) Color.Transparent else Np.Outline, CircleShape)
-                        .clickable(role = Role.Switch, onClickLabel = if (active) "Stop the bridge" else "Start the bridge", onClick = onToggle),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (starting) {
-                        CircularProgressIndicator(color = Np.Cyan, strokeWidth = 4.dp, modifier = Modifier.size(54.dp))
-                    } else {
-                        Icon(
-                            Icons.Rounded.PowerSettingsNew,
-                            contentDescription = null,
-                            tint = if (active) Color.White else Np.TextDim,
-                            modifier = Modifier.size(inner * 0.46f),
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Text(
-                when (status) {
-                    is BridgeStatus.Running -> "Bridge is active"
-                    is BridgeStatus.Starting -> "Starting"
-                    is BridgeStatus.Failed -> "Could not start"
-                    BridgeStatus.Stopped -> if (padPresent) "Bridge is off" else "No gamepad connected"
-                },
-                fontSize = 20.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (status is BridgeStatus.Failed) Np.Red else Np.Text,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                when (status) {
-                    is BridgeStatus.Running -> "Games now see a ${status.deviceName} with working rumble."
-                    is BridgeStatus.Starting -> status.step
-                    is BridgeStatus.Failed -> status.message
-                    BridgeStatus.Stopped ->
-                        if (padPresent) "Tap the button to give your USB gamepad rumble."
-                        else "Plug your gamepad into the phone. The bridge runs only while it is connected."
-                },
-                color = Np.TextDim,
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
+private fun Header(onSupport: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("NeuroPad", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        IconButton(onClick = onSupport) {
+            Icon(Icons.Rounded.Favorite, contentDescription = "Support NeuroPad", tint = SupportRed)
         }
     }
 }
 
+/** One line per step: what it is, and how it stands. */
 @Composable
-private fun ProfileChip(profile: EmulationProfile, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier.clip(shape)
-            .background(if (selected) Np.AccentSoft else Brush.linearGradient(listOf(Np.SurfaceHigh, Np.SurfaceHigh)))
-            .border(1.dp, if (selected) Np.Violet else Np.Outline, shape)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+private fun StepRow(number: Int, title: String, value: String, state: StepState, onOpen: (() -> Unit)? = null) {
+    val size = if (LocalTwoPane.current) 14.sp else 15.sp
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier)
+            .heightIn(min = 40.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(profile.shortLabel, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        StepMark(number, state)
+        Text(title, fontWeight = FontWeight.Medium, fontSize = size, modifier = Modifier.padding(start = 12.dp, end = 8.dp))
         Text(
-            if (profile.bus == "usb") "USB" else "Wireless",
-            color = if (selected) Np.Cyan else Np.TextDim,
-            fontSize = 11.sp,
+            value, color = Np.TextDim, fontSize = size, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        if (onOpen != null) Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Np.TextDim) else Spacer(Modifier.width(8.dp))
     }
 }
 
 @Composable
-fun Meter(label: String, value: Int, max: Int = 255) {
-    val fraction by animateFloatAsState((value.toFloat() / max).coerceIn(0f, 1f), tween(90), label = "meter")
-    Column {
-        Row {
-            Text(label, color = Np.TextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text("$value", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        }
-        Spacer(Modifier.height(4.dp))
+fun Meter(label: String, value: Int, color: Color, modifier: Modifier = Modifier) {
+    val fraction by animateFloatAsState((value / 255f).coerceIn(0f, 1f), tween(90), label = "meter")
+    Column(modifier) {
+        Text(label, color = Np.TextDim, fontSize = 14.sp)
+        Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)).background(Np.SurfaceHigh)) {
-            Box(Modifier.fillMaxWidth(fraction).height(10.dp).clip(RoundedCornerShape(50)).background(Np.Accent))
+            Box(Modifier.fillMaxWidth(fraction).height(10.dp).clip(RoundedCornerShape(50)).background(color))
         }
     }
 }
