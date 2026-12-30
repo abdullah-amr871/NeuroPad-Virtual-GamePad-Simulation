@@ -73,6 +73,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Android TV / Google TV: no notifications to type a pairing code into. */
     val isTv: Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
+    /** The Virtual PC needs Wireless debugging (Android 11), and a TV cannot show its pairing steps. */
+    val hasVirtualPc: Boolean = !isTv && Build.VERSION.SDK_INT >= 30
+
     /** Progress or result of setting up another device (a TV) from this phone. */
     var tvSetupMessage by mutableStateOf<String?>(null); private set
 
@@ -320,7 +323,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     if (manager.connect(AdbConnectionManager.LOOPBACK, target)) null else "connection refused"
                 } catch (e: Throwable) {
-                    e.message ?: e.javaClass.simpleName
+                    when {
+                        target != PhoneVirtualPcHost.PORT -> e.message ?: e.javaClass.simpleName
+                        PhoneVirtualPcHost.portAnswers() ->
+                            "Port 5555 is open, but the phone did not accept NeuroPad. If Android asks to allow debugging, tap Allow, then try again."
+                        hasVirtualPc -> "Port 5555 is closed. Tap Start Virtual PC to open it. No root or computer needed."
+                        else -> "Port 5555 is closed. Open it from a computer first."
+                    }
                 }
             }
             busy = null

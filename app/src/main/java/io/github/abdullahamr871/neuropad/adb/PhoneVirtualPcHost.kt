@@ -77,7 +77,7 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
     companion object {
         const val PORT = 5555
 
-        private fun portAnswers(): Boolean = try {
+        fun portAnswers(): Boolean = try {
             Socket().use { it.connect(InetSocketAddress(AdbConnectionManager.LOOPBACK, PORT), 1000) }
             true
         } catch (_: Exception) {

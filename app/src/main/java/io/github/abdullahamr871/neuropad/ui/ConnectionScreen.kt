@@ -71,6 +71,11 @@ fun ConnectionScreen(vm: AppViewModel) {
             ) { vm.selectAccessMode(AccessMode.ROOT) }
         }
 
+        // Above the ADB link: Connect only works once the port is open.
+        if (vm.accessMode == AccessMode.PORT_5555 && vm.hasVirtualPc) {
+            VirtualPcPanel(vm, onTypeCode = { showPairDialog = true })
+        }
+
         if (vm.accessMode != AccessMode.ROOT) {
             Panel(
                 title = "ADB link",
@@ -160,9 +165,7 @@ fun ConnectionScreen(vm: AppViewModel) {
                     }
                 }
             }
-            AccessMode.PORT_5555 -> {
-                if (!vm.isTv && Build.VERSION.SDK_INT >= 30) VirtualPcPanel(vm, onTypeCode = { showPairDialog = true })
-                Panel(title = "Set up with a computer") {
+            AccessMode.PORT_5555 -> Panel(title = if (vm.hasVirtualPc) "Or use a computer" else "Set up with a computer") {
                 if (vm.isTv) {
                     Hint("No computer? Open NeuroPad on your phone: Connection > \"Set up a TV from this phone\" opens port 5555 on this TV over Wi-Fi.")
                 }
@@ -175,7 +178,6 @@ fun ConnectionScreen(vm: AppViewModel) {
                 }
                 TextButton(onClick = { vm.openUrl(AppViewModel.REPO_URL + "/releases/latest") }) {
                     Text("Get the one-click installer")
-                }
                 }
             }
             AccessMode.ROOT -> Panel(title = "Root mode") {
