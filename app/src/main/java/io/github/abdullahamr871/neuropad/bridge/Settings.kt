@@ -68,11 +68,6 @@ class Settings(context: Context) {
         return ports
     }
 
-    /** The user has chosen how to connect. */
-    var wayChosen: Boolean
-        get() = prefs.getBoolean("way_chosen", paired || port5555Accepted || accessMode != AccessMode.WIRELESS_DEBUGGING)
-        set(value) = prefs.edit().putBoolean("way_chosen", value).apply()
-
     /** Port of the selected option, 0 when it still has to be found. */
     val adbPort: Int get() = if (accessMode == AccessMode.PORT_5555) 5555 else wirelessPort
 

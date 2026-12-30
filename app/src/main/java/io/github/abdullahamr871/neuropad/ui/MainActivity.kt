@@ -18,18 +18,25 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -38,10 +45,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.foundation.layout.Column
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.IconButton
-import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -62,10 +66,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
@@ -81,6 +90,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Uses the whole screen, also next to the camera; the content keeps clear of it below.
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         setContent {
             NeuroPadTheme {
                 var tab by rememberSaveable { mutableIntStateOf(AppViewModel.TAB_HOME) }
@@ -126,10 +138,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                // Full screen like the games when held sideways. The pages keep the bars: setting up
+                // the connection needs the notifications.
+                LaunchedEffect(landscape, onPage) { fullScreen(landscape && !onPage) }
                 if (landscape) {
                     // Sideways there is little height: navigation moves to a rail on the side.
-                    Row(Modifier.fillMaxSize().background(Np.Background).safeDrawingPadding()) {
-                        if (!onPage) NavigationRail(containerColor = Np.Surface) {
+                    Row(Modifier.fillMaxSize().background(Np.Background)) {
+                        if (!onPage) NavigationRail(
+                            containerColor = Np.Surface,
+                            windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical),
+                        ) {
                             Spacer(Modifier.weight(1f))
                             items.forEachIndexed { index, (label, icon) ->
                                 NavigationRailItem(
@@ -148,7 +166,8 @@ class MainActivity : ComponentActivity() {
                             }
                             Spacer(Modifier.weight(1f))
                         }
-                        Box(Modifier.fillMaxSize()) {
+                        val sides = if (onPage) WindowInsetsSides.Horizontal else WindowInsetsSides.End
+                        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(sides + WindowInsetsSides.Vertical))) {
                             screen()
                             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
                         }
@@ -157,6 +176,7 @@ class MainActivity : ComponentActivity() {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbar) },
                         containerColor = Np.Background,
+                        contentWindowInsets = WindowInsets.safeDrawing,
                         bottomBar = {
                             if (!onPage) NavigationBar(containerColor = Np.Surface) {
                                 items.forEachIndexed { index, (label, icon) ->
@@ -261,6 +281,13 @@ class MainActivity : ComponentActivity() {
         (getSystemService(Context.INPUT_SERVICE) as? InputManager)?.unregisterInputDeviceListener(inputListener)
         vm.onPause()
         super.onPause()
+    }
+
+    /** Hides the status and navigation bars; a swipe from the edge shows them for a moment. */
+    private fun fullScreen(on: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (on) controller.hide(WindowInsetsCompat.Type.systemBars()) else controller.show(WindowInsetsCompat.Type.systemBars())
     }
 
     /** Starting needs a visible notification on Android 13+, so ask for it the first time. */

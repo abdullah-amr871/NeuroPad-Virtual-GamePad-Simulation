@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import io.github.abdullahamr871.neuropad.adb.VirtualPc
@@ -22,6 +26,7 @@ import io.github.abdullahamr871.neuropad.core.LayoutMode
 import io.github.abdullahamr871.neuropad.core.PadState
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -120,16 +125,6 @@ class ScreenshotTest {
     fun settingsLandscape() = shot("settings_landscape") { SettingsScreen(vm, onQuit = {}) }
 
     @Test
-    @Config(qualifiers = "w412dp-h800dp-xhdpi")
-    fun connection() {
-        vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING)
-        vm.selectAccessMode(AccessMode.PORT_5555)
-        vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING)
-        BridgeState.adb.value = AdbStatus.Disconnected
-        shot("connection") { ConnectionScreen(vm) }
-    }
-
-    @Test
     @Config(qualifiers = "w412dp-h860dp-xhdpi")
     fun virtualPc() {
         vm.selectAccessMode(AccessMode.PORT_5555)
@@ -156,4 +151,26 @@ class ScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h860dp-xhdpi")
     fun settings()= shot("settings") { SettingsScreen(vm, onQuit = {}) }
+}
+
+/** A page as it is after a tap. Apart from the others: with a compose rule in the class those stay empty. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@ConscryptMode(ConscryptMode.Mode.OFF)
+@Config(sdk = [34], qualifiers = "w412dp-h800dp-xhdpi")
+class StepsScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Before
+    fun onlyWhenAsked() = assumeTrue("pass -Pscreenshots to render", System.getProperty("neuropad.screenshots") == "true")
+
+    @Test
+    fun connection() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext<Application>())
+        BridgeState.adb.value = AdbStatus.Disconnected
+        compose.setContent { NeuroPadTheme { Box(Modifier.fillMaxSize().background(Np.Background)) { ConnectionScreen(vm) } } }
+        compose.onNodeWithText("Wireless debugging").performClick()
+        compose.onRoot().captureRoboImage("../docs/screenshots/connection.png")
+    }
 }

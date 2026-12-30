@@ -404,11 +404,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Shell access --------------------------------------------------------------------
 
-    /** The way to connect was chosen before, so the Connection page can go straight to its steps. */
-    val wasSetUp: Boolean get() = settings.wayChosen
-
     fun selectAccessMode(mode: AccessMode) {
-        if (mode != AccessMode.ROOT) settings.wayChosen = true
         if (mode == accessMode) return
         if (mode == AccessMode.ROOT) {
             busy = "Asking for root access"

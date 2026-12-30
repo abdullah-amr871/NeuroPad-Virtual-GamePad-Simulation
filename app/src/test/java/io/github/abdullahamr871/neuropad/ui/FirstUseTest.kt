@@ -129,22 +129,33 @@ class FirstUseTest {
 
     /** The first visit asks how to connect; after that the page opens at the step to do. */
     @Test
-    fun theConnectionPageAsksOnceThenGuides() {
+    fun theConnectionPageAlwaysAsksFirst() {
+        // Set up before, which must not make Wireless debugging the default.
+        io.github.abdullahamr871.neuropad.bridge.Settings(app).apply { accessMode = AccessMode.WIRELESS_DEBUGGING; paired = true }
         val vm = AppViewModel(app)
         var visit by mutableIntStateOf(1)
         compose.setContent {
             key(visit) { NeuroPadTheme { ConnectionScreen(vm) } }
         }
         compose.onNodeWithText("How do you want to connect?").assertExists()
-        compose.onAllNodesWithText("Start pairing").assertCountEquals(0)
+        compose.onNodeWithText("Choose another way to connect").assertDoesNotExist()
+        compose.onNodeWithText("Open Developer options").assertDoesNotExist()
         compose.onNodeWithText("Port 5555").performScrollTo().performClick()
         compose.onNodeWithText("How do you want to connect?").assertDoesNotExist()
         assertEquals(AccessMode.PORT_5555, vm.accessMode)
-
-        visit++ // left the app for the settings and came back
-        compose.waitForIdle()
-        compose.onNodeWithText("How do you want to connect?").assertDoesNotExist()
         compose.onNodeWithText("Open the port").assertExists()
+
+        visit++ // the page was left and opened again
+        compose.waitForIdle()
+        compose.onNodeWithText("How do you want to connect?").assertExists()
+        compose.onNodeWithText("Open the port").assertDoesNotExist()
+
+        // Connected: nothing to choose, until it is asked for.
+        BridgeState.adb.value = AdbStatus.Connected(37000)
+        compose.onNodeWithText("Connected").assertExists()
+        compose.onNodeWithText("How do you want to connect?").assertDoesNotExist()
+        compose.onNodeWithText("Choose another way to connect").performScrollTo().performClick()
+        compose.onNodeWithText("How do you want to connect?").assertExists()
     }
 
     /** Opened earlier, or from a computer: no pairing and no Virtual PC, only the connection is left. */
@@ -156,7 +167,7 @@ class FirstUseTest {
             vm.onResume()
             compose.setContent { NeuroPadTheme { ConnectionScreen(vm) } }
             compose.waitUntil(5_000) { vm.port5555Open }
-            compose.waitForIdle()
+            compose.onNodeWithText("Port 5555").performScrollTo().performClick()
             compose.onNodeWithText("Port 5555 is open").assertIsDisplayed()
             compose.onNode(hasText("Connect") and hasClickAction()).assertIsDisplayed()
             compose.onNodeWithText("Start Virtual PC").assertDoesNotExist()

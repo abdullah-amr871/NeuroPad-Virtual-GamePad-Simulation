@@ -5,7 +5,9 @@
 ### New design
 
 - **One step at a time.** The Play tab shows what to do now, with one button: set up the connection,
-  connect the gamepad, turn NeuroPad on. The setup itself opens only the step that is next.
+  connect the gamepad, turn NeuroPad on. The setup asks how you want to connect, with no way
+  preselected, and then opens only the step that is next.
+- Uses the whole screen, also next to the camera, and hides the system bars when held sideways.
 - Three tabs instead of five: Play, Gamepad and Settings. Rarely used options are folded away.
 - New logo, and controller types with the Xbox and PlayStation logos.
 - The live test shows a mobile gamepad, with every button, stick and trigger.

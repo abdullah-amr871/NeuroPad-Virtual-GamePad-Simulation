@@ -57,6 +57,7 @@ class VirtualPcPanelTest {
         BridgeState.adb.value = AdbStatus.Disconnected
         VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.FAILED, "not found")
         compose.setContent { NeuroPadTheme { ConnectionScreen(vm) } }
+        pick("Port 5555")
 
         compose.onNodeWithText("Use port").performScrollTo().assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextInput("39191")
@@ -65,6 +66,9 @@ class VirtualPcPanelTest {
         assertEquals(39191, settings.wirelessPort)
         vm.stopVirtualPc()
     }
+
+    /** The page opens with the ways to connect. */
+    private fun pick(way: String) = compose.onNodeWithText(way).performScrollTo().performClick()
 
     private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
 
@@ -87,6 +91,7 @@ class VirtualPcPanelTest {
         wirelessDebugging(false)
         val vm = AppViewModel(app)
         compose.setContent { NeuroPadTheme { ConnectionScreen(vm) } }
+        pick("Port 5555")
         button("Turn on Wireless debugging").assertExists()
         compose.onNodeWithText("Start Virtual PC").assertDoesNotExist()
         fun top(text: String) = compose.onAllNodesWithText(text).onFirst().fetchSemanticsNode().positionInRoot.y
@@ -171,6 +176,7 @@ class VirtualPcPanelTest {
         usbDebugging(false)
         val vm = AppViewModel(app)
         compose.setContent { NeuroPadTheme { ConnectionScreen(vm) } }
+        pick("Port 5555")
         button("Turn on USB debugging").assertExists()
         compose.onNodeWithText("Start Virtual PC").assertDoesNotExist()
         vm.startVirtualPc()

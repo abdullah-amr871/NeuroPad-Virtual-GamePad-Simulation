@@ -61,9 +61,9 @@ import io.github.abdullahamr871.neuropad.bridge.AdbStatus
 import io.github.abdullahamr871.neuropad.bridge.BridgeState
 
 /**
- * Guides through the connection to Android, one step at a time. First the way to connect is
- * chosen; then only the step that has to be done now is open. Whatever is chosen here, a
- * connection that works stays.
+ * Guides through the connection to Android, one step at a time. The page always opens with the
+ * ways to connect, none of them preselected; then only the step that has to be done now is open.
+ * Whatever is chosen here, a connection that works stays.
  */
 @Composable
 fun ConnectionScreen(vm: AppViewModel, onDone: () -> Unit = {}) {
@@ -73,22 +73,26 @@ fun ConnectionScreen(vm: AppViewModel, onDone: () -> Unit = {}) {
     var typePort by remember { mutableStateOf(false) }
     var forTv by rememberSaveable { mutableStateOf(false) }
     var withComputer by rememberSaveable { mutableStateOf(!vm.hasVirtualPc) }
-    // The first time, the way to connect is still to be chosen.
-    var choosing by rememberSaveable { mutableStateOf(!vm.wasSetUp && !virtualPc.running) }
-    LaunchedEffect(vm.accessMode) { if (vm.accessMode == AccessMode.ROOT) choosing = false }
+    // Until a way is picked on this visit. A Virtual PC that is already at work shows its progress.
+    var choosing by rememberSaveable { mutableStateOf(!virtualPc.running) }
+    // With a connection there is nothing to choose, unless it is asked for.
+    var changing by rememberSaveable { mutableStateOf(false) }
 
     val link = (adb as? AdbStatus.Connected)?.takeIf { !virtualPc.running }
     val onPort5555 = link?.port == PhoneVirtualPcHost.PORT
     val portOpen = vm.port5555Open && !virtualPc.running
     val pick = { mode: AccessMode ->
         vm.selectAccessMode(mode)
+        changing = false
         // Root asks for permission first; the page moves on once it is granted.
         if (mode != AccessMode.ROOT) choosing = false
     }
 
     OnePane {
         val root = vm.accessMode == AccessMode.ROOT
-        if (!forTv && (link != null || root)) {
+        val connected = !forTv && (link != null || root)
+        val asking = choosing && (!connected || changing)
+        if (connected) {
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     StepMark(1, StepState.DONE)
@@ -108,13 +112,14 @@ fun ConnectionScreen(vm: AppViewModel, onDone: () -> Unit = {}) {
                 MainButton("Continue", onClick = onDone)
                 if (!root && onPort5555 && vm.hasVirtualPc) {
                     SideButton("Close port 5555", onClick = vm::closePort5555)
-                } else if (!root && !onPort5555 && (choosing || vm.accessMode != AccessMode.PORT_5555)) {
+                } else if (!root && !onPort5555 && !asking && (choosing || vm.accessMode != AccessMode.PORT_5555)) {
                     SideButton("Play without Wi-Fi") { pick(AccessMode.PORT_5555) }
                 }
             }
         }
         when {
-            choosing -> ChooseWay(vm, forTv, onForTv = { forTv = it }, onPick = pick)
+            asking -> ChooseWay(vm, forTv, onForTv = { forTv = it }, onPick = pick)
+            choosing -> Unit // connected already
             forTv -> TvSetupPanel(vm)
             root || onPort5555 -> Unit
             vm.accessMode == AccessMode.WIRELESS_DEBUGGING ->
@@ -123,16 +128,16 @@ fun ConnectionScreen(vm: AppViewModel, onDone: () -> Unit = {}) {
             withComputer -> ComputerSteps(vm, (adb as? AdbStatus.Failed)?.message)
             else -> PhoneSteps(vm) { typeCode = true }
         }
-        if (!choosing && !virtualPc.running) {
-            if (vm.accessMode == AccessMode.PORT_5555 && vm.hasVirtualPc && !onPort5555 && !portOpen && !forTv) {
+        if (!asking && !virtualPc.running) {
+            if (!choosing && vm.accessMode == AccessMode.PORT_5555 && vm.hasVirtualPc && !onPort5555 && !portOpen && !forTv) {
                 TextButton(onClick = { withComputer = !withComputer }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text(if (withComputer) "Do it without a computer" else "Use a computer instead")
                 }
             }
-            TextButton(onClick = { choosing = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            TextButton(onClick = { choosing = true; changing = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                 Text("Choose another way to connect")
             }
-        } else if (choosing && forTv) {
+        } else if (asking && forTv) {
             MainButton("Set up the TV") { choosing = false }
         }
     }
