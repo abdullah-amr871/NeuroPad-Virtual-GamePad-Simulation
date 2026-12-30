@@ -92,7 +92,7 @@ Works with **XInput (Xbox-mode) USB gamepads** and, since 2.1, with **Bluetooth 
 
 Android closes the ADB port when the phone reboots. Afterwards, connect it again and run `Activate_Port_5555.bat` (or `activate_port_5555.sh`). Nothing is reinstalled.
 
-**No computer at hand (Android 11+)?** In the app, choose **Connection > Virtual PC** and tap **Start Virtual PC**. With Wi-Fi and Wireless debugging on, NeuroPad opens port 5555 on its own phone and then stops. The first time, Android asks for a pairing code. The port keeps working without Wi-Fi until the next reboot. This is new and has only been tested on an Android 14 emulator so far.
+**No computer at hand (Android 11+)?** In the app, choose **Connection > Virtual PC** and tap **Start Virtual PC**. With USB debugging, Wi-Fi and Wireless debugging on, NeuroPad opens port 5555 on its own phone and then stops. The first time, Android asks for a pairing code. The port then keeps working without Wi-Fi, also after closing the app, until the next reboot. Leave USB debugging on: without it Android closes the port when Wi-Fi goes off. This is new and has been tried on one phone so far.
 
 ### Option B: on the phone only (Android 11+)
 

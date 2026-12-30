@@ -45,6 +45,8 @@ class ScreenshotTest {
     @Before
     fun setUp() {
         assumeTrue("pass -Pscreenshots to render", System.getProperty("neuropad.screenshots") == "true")
+        val resolver = ApplicationProvider.getApplicationContext<Application>().contentResolver
+        android.provider.Settings.Global.putInt(resolver, android.provider.Settings.Global.ADB_ENABLED, 1)
         vm = AppViewModel(ApplicationProvider.getApplicationContext<Application>())
         vm.selectProfile(EmulationProfile.XBOX_WIRELESS)
         BridgeState.status.value = BridgeStatus.Running(EmulationProfile.XBOX_WIRELESS.deviceName)

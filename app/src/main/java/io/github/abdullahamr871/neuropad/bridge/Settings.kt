@@ -67,6 +67,11 @@ class Settings(context: Context) {
     /** Port to use for the current access mode, 0 when it still has to be discovered. */
     val adbPort: Int get() = if (accessMode.usesPort5555) 5555 else wirelessPort
 
+    /** Port 5555 has accepted NeuroPad before, so connecting again needs no prompt; pairing counts too. */
+    var port5555Accepted: Boolean
+        get() = prefs.getBoolean("port_5555_accepted", false) || (accessMode == AccessMode.VIRTUAL_PC && paired)
+        set(value) = prefs.edit().putBoolean("port_5555_accepted", value).apply()
+
     var paired: Boolean
         get() = prefs.getBoolean("adb_paired", false)
         set(value) = prefs.edit().putBoolean("adb_paired", value).apply()

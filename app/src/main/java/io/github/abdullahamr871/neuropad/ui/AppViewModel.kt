@@ -72,6 +72,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** True when this device has a Wi-Fi network; Wireless debugging switches itself off without one. */
     var onWifi by mutableStateOf(true); private set
 
+    /** Without USB debugging, Android stops ADB, and with it port 5555, as soon as Wireless debugging ends. */
+    var usbDebugging by mutableStateOf(isUsbDebuggingOn()); private set
+
     /** Android TV / Google TV: no notifications to type a pairing code into. */
     val isTv: Boolean = context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
 
@@ -106,6 +109,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onResume() {
         refreshUsb()
         onWifi = hasWifi()
+        usbDebugging = isUsbDebuggingOn()
         paired = settings.paired
         val pm = context.getSystemService(PowerManager::class.java)
         batteryExempt = Build.VERSION.SDK_INT < 23 || pm.isIgnoringBatteryOptimizations(context.packageName)
@@ -129,6 +133,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     settings.paired && settings.wirelessPort > 0
                 ) {
                     withContext(Dispatchers.Main) { connectAdb(settings.wirelessPort, quiet = true) }
+                }
+                // The port outlives the app and needs no Wi-Fi, so pick it up again without asking.
+                if (!connected && idle && accessMode.usesPort5555 && settings.port5555Accepted &&
+                    !VirtualPc.state.value.running && PhoneVirtualPcHost.portAnswers()
+                ) {
+                    withContext(Dispatchers.Main) { connectAdb(quiet = true) }
                 }
             }
             refreshChecksBlocking()
@@ -342,6 +352,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             busy = null
             if (error == null) {
                 if (accessMode == AccessMode.WIRELESS_DEBUGGING) settings.wirelessPort = target
+                if (target == PhoneVirtualPcHost.PORT) settings.port5555Accepted = true
                 BridgeState.adb.value = AdbStatus.Connected(target)
                 if (!quiet) say("ADB connected")
                 if (thenStart) GamepadBridgeService.start(context)
@@ -384,6 +395,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens port 5555 on this phone without a computer. [pairAgain] when the phone forgot NeuroPad. */
     fun startVirtualPc(pairAgain: Boolean = false, port: Int = 0) {
         if (virtualPc?.isActive == true) return
+        usbDebugging = isUsbDebuggingOn()
+        if (!usbDebugging) {
+            say("Turn on USB debugging in Developer options first.")
+            return
+        }
         if (port > 0) settings.wirelessPort = port // checked before any search
         if (pairAgain) {
             settings.paired = false
@@ -429,6 +445,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (error == null) VirtualPc.state.value = VirtualPc.State()
             say(if (error == null) "Port 5555 is closed" else "Could not close port 5555: $error")
         }
+    }
+
+    private fun isUsbDebuggingOn(): Boolean = try {
+        android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.ADB_ENABLED, 0) == 1
+    } catch (_: Exception) {
+        true // unknown: do not warn
     }
 
     private fun hasWifi(): Boolean = try {

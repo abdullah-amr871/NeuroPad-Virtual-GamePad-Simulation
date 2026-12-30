@@ -36,4 +36,16 @@ class VirtualPcModeTest {
         context.getSharedPreferences("virtualizer_settings", Context.MODE_PRIVATE).edit().putBoolean("use_port_5555", true).commit()
         assertEquals(AccessMode.PORT_5555, Settings(context).accessMode)
     }
+
+    @Test
+    fun anUnusedPortIsNotConnectedToByItself() {
+        val settings = Settings(context).apply { accessMode = AccessMode.PORT_5555; paired = true }
+        assertEquals(false, settings.port5555Accepted)
+        settings.accessMode = AccessMode.VIRTUAL_PC
+        assertEquals(true, settings.port5555Accepted)
+        settings.paired = false
+        assertEquals(false, settings.port5555Accepted)
+        settings.port5555Accepted = true
+        assertEquals(true, settings.port5555Accepted)
+    }
 }

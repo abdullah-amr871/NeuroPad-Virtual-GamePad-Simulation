@@ -82,6 +82,7 @@ class PhoneVirtualPcHost(private val context: Context, private val showPairing: 
         } catch (e: Throwable) {
             e.message ?: e.javaClass.simpleName
         }
+        if (error == null) settings.port5555Accepted = true
         BridgeState.adb.value = if (error == null) AdbStatus.Connected(PORT) else AdbStatus.Failed(error)
         return error
     }

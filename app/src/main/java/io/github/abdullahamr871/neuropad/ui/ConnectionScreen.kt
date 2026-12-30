@@ -290,7 +290,7 @@ private fun rememberNotificationGate(vm: AppViewModel): (() -> Unit) -> Unit {
     }
 }
 
-private const val DONE_TEXT = "Port 5555 is open and the Virtual PC is off again. It works without Wi-Fi until the phone restarts. " +
+private const val DONE_TEXT = "Port 5555 is open and the Virtual PC is off again. It works without Wi-Fi, also after closing NeuroPad, until the phone restarts. " +
     "Other devices on your network can see the port, but cannot use it unless you allow them."
 
 /** Opens port 5555 on this phone, in the place of a computer; see [VirtualPc]. */
@@ -314,11 +314,18 @@ private fun VirtualPcPanel(vm: AppViewModel, withNotifications: (() -> Unit) -> 
         if (!vm.onWifi && !connected) {
             Text("Connect to Wi-Fi first. It is only needed while the port is being opened.", color = Np.Amber, fontSize = 13.sp)
         }
+        if (!vm.usbDebugging) {
+            Text(
+                "USB debugging is off. Turn it on in Developer options (no cable needed). Without it, Android closes port 5555 when Wi-Fi goes off.",
+                color = Np.Amber, fontSize = 13.sp,
+            )
+            if (connected) OutlinedButton(onClick = vm::openDeveloperOptions, modifier = Modifier.fillMaxWidth()) { Text("Developer options") }
+        }
         if (connected) {
             Hint(DONE_TEXT)
         } else when (pc.phase) {
             VirtualPc.Phase.OFF, VirtualPc.Phase.DONE -> {
-                Step(1, "Connect to Wi-Fi and turn on Wireless debugging in Developer options.")
+                Step(1, "In Developer options, turn on USB debugging and Wireless debugging. Connect to Wi-Fi for this step.")
                 Step(2, "Tap Start Virtual PC. The first time, Android asks for a pairing code.")
             }
             VirtualPc.Phase.PAIRING -> {
@@ -343,6 +350,9 @@ private fun VirtualPcPanel(vm: AppViewModel, withNotifications: (() -> Unit) -> 
             }
             connected ->
                 OutlinedButton(onClick = vm::closePort5555, modifier = Modifier.fillMaxWidth()) { Text("Close port 5555") }
+            // Required: without it the port would be gone again as soon as Wi-Fi is off.
+            !vm.usbDebugging ->
+                Button(onClick = vm::openDeveloperOptions, modifier = Modifier.fillMaxWidth()) { Text("Turn on USB debugging") }
             else -> {
                 Button(
                     // Only pairing needs the notification; later runs do not.
