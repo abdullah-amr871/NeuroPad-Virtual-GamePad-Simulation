@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### New design
+
+- **One step at a time.** The Play tab shows what to do now, with one button: set up the connection,
+  connect the gamepad, turn NeuroPad on. The setup itself opens only the step that is next.
+- Three tabs instead of five: Play, Gamepad and Settings. Rarely used options are folded away.
+- New logo, and controller types with the Xbox and PlayStation logos.
+- The live test shows a mobile gamepad, with every button, stick and trigger.
+
+### Added
+
+- **Virtual PC:** opens port 5555 on the Android device itself, without a computer (Android 11+).
+- A donation reminder when the app is opened.
+
+### Changed
+
+- The connection stays until port 5555 is closed or the device restarts, whichever option is selected,
+  and NeuroPad uses any connection that works.
+- Bluetooth gamepads are recognised in the self-check, and gamepads without rumble get advice that
+  fits how they are connected.
+
+### Fixed
+
+- **A virtual controller could stay behind** when NeuroPad was turned off within the first seconds
+  of turning on, and NeuroPad then took it for a real gamepad.
+- **The gamepad pressed buttons in NeuroPad** while it was on: A could turn it off again and B left
+  the app. On a phone or tablet its presses now only reach the game.
+- The main button is always in view on small phones held sideways.
+- On Android 7 the second way of sending USB rumble used a call that only exists from Android 8.
+
 ## 2.1.3
 
 Signed with the same key as 2.1.2, so it installs over 2.1.2. From 2.1.1 or older, uninstall first.

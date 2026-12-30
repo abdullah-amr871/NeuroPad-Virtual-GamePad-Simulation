@@ -25,7 +25,7 @@ AFTER A REBOOT OF THE PHONE
   Activate_Port_5555.bat (or activate_port_5555.sh). Nothing is reinstalled.
 
 NO COMPUTER AT HAND? (Android 11 or newer)
-  Install NeuroPad.apk directly on the phone, open the Connection tab,
+  Install NeuroPad.apk directly on the phone, tap Start setup,
   choose "Wireless debugging" and follow the pairing steps. The app then
   installs its driver by itself and never needs a computer.
 
