@@ -63,7 +63,7 @@ fun ConnectionScreen(vm: AppViewModel) {
     TwoPane(first = {
         if (!vm.isTv) {
             Panel(title = "1. Which device do you play on?") {
-                ModeOption("This phone", "The gamepad is connected to this phone.", !otherDevice) { otherDevice = false }
+                ModeOption("Android phone", "The gamepad is connected to this phone.", !otherDevice) { otherDevice = false }
                 ModeOption("A TV or TV box", "This phone prepares the TV over Wi-Fi.", otherDevice) { otherDevice = true }
             }
         }
@@ -77,7 +77,7 @@ fun ConnectionScreen(vm: AppViewModel) {
             ) { vm.selectAccessMode(AccessMode.WIRELESS_DEBUGGING) }
             if (vm.hasVirtualPc) {
                 ModeOption(
-                    "Virtual PC", "Android 11 or newer. Opens port 5555 by itself: no computer, cable or root. Then works without Wi-Fi.",
+                    "Virtual PC", "Android 11 or newer. Opens port 5555 by itself: no computer, cable or root. Wi-Fi is only needed while opening it.",
                     vm.accessMode == AccessMode.VIRTUAL_PC,
                 ) { vm.selectAccessMode(AccessMode.VIRTUAL_PC) }
             }

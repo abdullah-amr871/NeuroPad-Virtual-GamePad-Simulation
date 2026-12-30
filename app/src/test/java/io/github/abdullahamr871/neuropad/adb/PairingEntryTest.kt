@@ -9,6 +9,7 @@ class PairingEntryTest {
     fun theCodeAloneIsEnough() {
         assertEquals(PairingEntry("530358"), PairingEntry.parse(" 530358 "))
         assertEquals(PairingEntry("030358"), PairingEntry.parse("030 358"))
+        assertEquals(PairingEntry("530358"), PairingEntry.parse("٥٣٠٣٥٨"))
     }
 
     @Test
@@ -19,6 +20,6 @@ class PairingEntryTest {
 
     @Test
     fun anythingElseIsRefused() {
-        for (text in listOf("", "53035", "5303581", "abcdef", "99999 53035")) assertNull(text, PairingEntry.parse(text))
+        for (text in listOf("", "53035", "5303581", "abcdef", "99999 53035", "80 530358", " ")) assertNull(text, PairingEntry.parse(text))
     }
 }

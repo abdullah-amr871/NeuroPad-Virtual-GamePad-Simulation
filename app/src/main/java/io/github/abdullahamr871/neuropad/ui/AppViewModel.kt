@@ -37,6 +37,7 @@ import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
 import io.github.abdullahamr871.neuropad.adb.RemoteAdbSetup
 import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -376,7 +377,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         virtualPc = viewModelScope.launch(Dispatchers.IO) {
             oldLinkClosed.join()
-            VirtualPc(host).run { VirtualPc.state.value = it }
+            try {
+                VirtualPc(host).run { VirtualPc.state.value = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                BridgeState.log("Port 5555", "Unexpected: $e")
+                VirtualPc.state.value = VirtualPc.State(VirtualPc.Phase.FAILED, "Something went wrong: ${e.message ?: e.javaClass.simpleName}")
+            }
             withContext(Dispatchers.Main) {
                 paired = settings.paired
                 if (VirtualPc.state.value.phase == VirtualPc.Phase.DONE) say("Port 5555 is open")
