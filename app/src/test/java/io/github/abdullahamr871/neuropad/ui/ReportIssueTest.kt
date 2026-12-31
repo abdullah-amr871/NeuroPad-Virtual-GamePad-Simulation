@@ -101,6 +101,7 @@ class ReportIssueTest {
         assertFalse(vm.reporting)
         assertEquals(Intent.ACTION_SEND, email.action)
         assertEquals("only email apps", Uri.parse("mailto:"), email.selector!!.data)
+        assertNull("with a type, Android finds no email app", email.type)
         assertEquals(listOf(ReportEmail.ADDRESS), email.getStringArrayExtra(Intent.EXTRA_EMAIL)!!.toList())
         val subject = email.getStringExtra(Intent.EXTRA_SUBJECT)!!
         assertTrue(subject, subject.startsWith("NeuroPad ${BuildConfig.VERSION_NAME} issue: 8BitDo Ultimate C Wired Controller for Xbox, "))
@@ -133,6 +134,7 @@ class ReportIssueTest {
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
         val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         assertNull("every app that can send a file", send.selector)
+        assertEquals("text/plain", send.type)
         assertNotNull(send.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java))
     }
 

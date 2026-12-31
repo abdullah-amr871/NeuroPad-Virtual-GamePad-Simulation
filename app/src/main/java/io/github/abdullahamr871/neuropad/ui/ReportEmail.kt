@@ -22,7 +22,6 @@ object ReportEmail {
     /** @param emailAppsOnly false offers every app that can send a file, for devices without an email app. */
     fun intent(subject: String, body: String, report: Uri, emailAppsOnly: Boolean = true): Intent =
         Intent(Intent.ACTION_SEND)
-            .setType("text/plain")
             .putExtra(Intent.EXTRA_EMAIL, arrayOf(ADDRESS))
             .putExtra(Intent.EXTRA_SUBJECT, subject)
             .putExtra(Intent.EXTRA_TEXT, body)
@@ -31,6 +30,7 @@ object ReportEmail {
             .apply {
                 clipData = ClipData.newRawUri(null, report) // what the read permission above is for
                 // Attachments need ACTION_SEND, which every sharing app takes; only email apps take mailto.
-                if (emailAppsOnly) selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+                // Not with a type: Android compares it with their mailto filter, which has none, and finds nobody.
+                if (emailAppsOnly) selector = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")) else type = "text/plain"
             }
 }
