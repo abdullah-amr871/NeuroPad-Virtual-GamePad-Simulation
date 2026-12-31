@@ -108,7 +108,7 @@ object Diagnostics {
         appendLine("Driver version: ${BridgeState.daemonVersion.value ?: "unknown / not running"}")
         appendLine("Input path: ${BridgeState.inputPath.value ?: "not running"}, pad rumble: ${BridgeState.padRumble.value ?: "unknown"}")
         BridgeState.rumbleTest.value?.let { appendLine("Last rumble test: $it") }
-        appendLine("Rumble gain: ${settings.rumbleGain}, guard: ${settings.rumbleTimeoutMs} ms, fallback: ${settings.phoneVibrationFallback}, phone rumble: ${settings.phoneRumble}")
+        appendLine("Rumble gain: ${settings.rumbleGain}, guard: ${settings.rumbleTimeoutMs} ms, fallback: ${settings.phoneVibrationFallback}, phone rumble: ${settings.phoneRumble}, swap motors: ${settings.swapMotors}")
         appendLine()
 
         appendLine("--- Rumble chain ---")

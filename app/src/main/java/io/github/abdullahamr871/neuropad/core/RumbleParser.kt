@@ -7,6 +7,14 @@ data class Rumble(
     val leftTrigger: Int = 0,
     val rightTrigger: Int = 0,
 ) {
+    /**
+     * For games that send each main motor the strength meant for the other one. The kernel and
+     * Android keep the two apart correctly (0 is strong, 1 is weak), but Android 12 and 13 list
+     * them in the order 1, 0 and newer versions in the order 0, 1. A game that goes by the order
+     * instead of the number has them swapped on one or the other, with every controller.
+     */
+    fun swapped() = copy(left = right, right = left)
+
     companion object {
         val OFF = Rumble(0, 0)
     }
