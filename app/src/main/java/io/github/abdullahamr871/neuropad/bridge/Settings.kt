@@ -113,6 +113,11 @@ class Settings(context: Context) {
         get() = prefs.getInt("min_pulse_ms", 80)
         set(value) = prefs.edit().putInt("min_pulse_ms", value).apply()
 
+    /** Exchange the two main motors, for games that mix them up. See [io.github.abdullahamr871.neuropad.core.Rumble.swapped]. */
+    var swapMotors: Boolean
+        get() = prefs.getBoolean("swap_motors", false)
+        set(value) = prefs.edit().putBoolean("swap_motors", value).apply()
+
     /** Drop rumble that Android forwards from the system UI, launcher or keyboard. */
     var muteSystemHaptics: Boolean
         get() = prefs.getBoolean("mute_system_haptics", true)

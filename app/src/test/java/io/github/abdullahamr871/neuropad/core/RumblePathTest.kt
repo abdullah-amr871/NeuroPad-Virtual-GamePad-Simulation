@@ -23,6 +23,32 @@ class RumblePathTest {
         assertEquals(Rumble(left = 5, right = 4), RumbleParser.parse(EmulationProfile.DUALSHOCK4, report(0x05, 0, 0, 0, 4, 5)))
     }
 
+    /**
+     * What Android's kernel drivers (hid-sony and hid-playstation) write to a DualShock 4 when a
+     * game asks for the strong motor (FF_RUMBLE strong_magnitude) or the weak one, byte by byte.
+     */
+    @Test
+    fun `dualshock 4 strong is the heavy left motor and weak the light right one`() {
+        val heavy = Rumble(left = 255, right = 0)
+        val light = Rumble(left = 0, right = 255)
+        fun bluetooth(strong: Int, weak: Int) = report(0x11, 0xC0, 0, 0x07, 0, 0, weak, strong, 0, 0, 0x40)
+        fun usb(strong: Int, weak: Int) = report(0x05, 0x07, 0, 0, weak, strong, 0, 0, 0x40)
+        for (kernel in listOf(::bluetooth, ::usb)) {
+            assertEquals(heavy, RumbleParser.parse(EmulationProfile.DUALSHOCK4, kernel(255, 0)))
+            assertEquals(light, RumbleParser.parse(EmulationProfile.DUALSHOCK4, kernel(0, 255)))
+        }
+        // The physical gamepad gets them in the same places: XInput is heavy, then light.
+        assertArrayEquals(byteArrayOf(0, 8, 0, -1, 0, 0, 0, 0), XInputParser.rumblePacket(heavy.left, heavy.right))
+        assertArrayEquals(byteArrayOf(0, 8, 0, 0, -1, 0, 0, 0), XInputParser.rumblePacket(light.left, light.right))
+    }
+
+    @Test
+    fun `swapping exchanges the two main motors only`() {
+        assertEquals(Rumble(left = 20, right = 200, leftTrigger = 3, rightTrigger = 4), Rumble(200, 20, 3, 4).swapped())
+        assertEquals(Rumble.OFF, Rumble.OFF.swapped())
+        assertEquals("twice is as before", Rumble(200, 20, 3, 4), Rumble(200, 20, 3, 4).swapped().swapped())
+    }
+
     @Test
     fun `xbox bluetooth magnitudes are percentages and include triggers`() {
         val r = RumbleParser.parse(EmulationProfile.XBOX_SERIES, report(0x03, 0x0F, 10, 20, 100, 50))!!

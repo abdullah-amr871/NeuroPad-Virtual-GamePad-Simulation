@@ -58,6 +58,7 @@ class BridgeSession(
     @Volatile private var rumbleTimeoutMs = settings.rumbleTimeoutMs
     @Volatile private var minPulseMs = settings.minPulseMs
     @Volatile private var muteSystem = settings.muteSystemHaptics
+    @Volatile private var swapMotors = settings.swapMotors
     private val phoneRumble = PhoneRumble(context)
     @Volatile private var phoneRumbleOn = false
 
@@ -527,7 +528,8 @@ class BridgeSession(
     private fun onOutputReport(array: JSONArray) {
         if (array.length() == 0) return
         val data = IntArray(array.length()) { array.optInt(it, 0) }
-        val rumble = RumbleParser.parse(profile, data) ?: return
+        // Only what games send: the test buttons must drive the motor they name.
+        val rumble = RumbleParser.parse(profile, data)?.let { if (swapMotors) it.swapped() else it } ?: return
         rumbleReports++
         lastOutput = "id ${data[0]}: " + data.take(12).joinToString(" ") { "%02X".format(it and 0xFF) }
         mirror?.onNativeRumble()
@@ -702,6 +704,7 @@ class BridgeSession(
         rumbleTimeoutMs = settings.rumbleTimeoutMs
         minPulseMs = settings.minPulseMs
         muteSystem = settings.muteSystemHaptics
+        swapMotors = settings.swapMotors
         splitter.gain = gain
         splitter.lowThreshold = settings.hapticLowThreshold
         splitter.highThreshold = settings.hapticHighThreshold

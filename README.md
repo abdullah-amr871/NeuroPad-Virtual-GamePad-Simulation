@@ -310,6 +310,9 @@ Nobody can tell exactly, because the app does not report anything. GitHub counts
 **My GameSir G8 Plus (MFi) is found, but it does not rumble.**
 It is probably in Android / HID mode. Switch it to XInput (Xbox) mode by hand with its mode button or key combination, then reconnect it. Since 2.1.3 the app tells you when this is the case.
 
+**Strong and weak vibration feel swapped in one game or emulator.**
+Turn on **Settings > More rumble options > Swap heavy and light**. Android 12 and 13 list a gamepad's two motors in the opposite order from newer versions, so an app that goes by that order drives the wrong one, with any controller. It is off by default, because most games get it right. NeuroPad can only correct gamepads whose motors it drives: a DualShock 4 is not one of them, see [Bluetooth gamepads](#bluetooth-gamepads).
+
 **Does it work on tablets (Lenovo Legion Tab, Legion Y700 and others)?**
 Tablets work like phones: they need USB host (OTG) support, and Android 11 or newer for Wireless debugging (or Port 5555, or root). Tablet reports are welcome.
 

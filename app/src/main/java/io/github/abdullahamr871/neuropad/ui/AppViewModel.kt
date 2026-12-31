@@ -85,6 +85,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var minPulseMs by mutableIntStateOf(settings.minPulseMs); private set
     var muteSystemHaptics by mutableStateOf(settings.muteSystemHaptics); private set
     var phoneRumble by mutableStateOf(settings.phoneRumble); private set
+    var swapMotors by mutableStateOf(settings.swapMotors); private set
     var paired by mutableStateOf(settings.paired); private set
 
     /** True when this device has a Wi-Fi network; Wireless debugging switches itself off without one. */
@@ -460,6 +461,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateHomeCombo(value: Boolean) { homeCombo = value; settings.homeCombo = value; GamepadBridgeService.reload(context) }
     fun updateMinPulse(value: Int) { minPulseMs = value; settings.minPulseMs = value; GamepadBridgeService.reload(context) }
     fun updateMuteSystem(value: Boolean) { muteSystemHaptics = value; settings.muteSystemHaptics = value; GamepadBridgeService.reload(context) }
+    fun updateSwapMotors(value: Boolean) { swapMotors = value; settings.swapMotors = value; GamepadBridgeService.reload(context) }
     fun updatePhoneRumble(value: Boolean) {
         phoneRumble = value
         settings.phoneRumble = value

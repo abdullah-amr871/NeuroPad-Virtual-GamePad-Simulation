@@ -80,6 +80,11 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit, onNavigate: (Int) -> Un
                 "Keeps typing, taps and notifications off the gamepad.",
                 vm.muteSystemHaptics, vm::updateMuteSystem,
             )
+            SwitchRow(
+                "Swap heavy and light",
+                "For games that mix up the two motors.",
+                vm.swapMotors, vm::updateSwapMotors,
+            )
 
             Text("Shortest rumble", fontWeight = FontWeight.Medium, fontSize = 15.sp)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
