@@ -121,6 +121,7 @@ fun HomeScreen(vm: AppViewModel, onStart: () -> Unit, onNavigate: (Int) -> Unit)
             Text(now.text, color = Np.TextDim, fontSize = 16.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
         }
         now.button?.let { MainButton(it, onClick = now.action) }
+        if (status is BridgeStatus.Failed) SideButton("Report an issue") { vm.reporting = true }
         if (on) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SideButton("Test rumble", Modifier.weight(1f)) { vm.testRumble(255, 255) }

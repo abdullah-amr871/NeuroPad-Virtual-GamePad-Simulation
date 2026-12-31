@@ -183,7 +183,7 @@ If `adb` in Termux fails with a linker error, run `pkg upgrade` first.
 
 ## Controllers that should work over USB (not confirmed yet)
 
-Nobody has confirmed these with NeuroPad yet. They have an XInput (Xbox) mode **over USB**, which is the path NeuroPad was built for, so they should work with a cable. If yours has a mode switch, set it to **Xbox / XInput / X-mode**. Tried one? Tell us in an issue, with the report from **Settings > Something not working?**.
+Nobody has confirmed these with NeuroPad yet. They have an XInput (Xbox) mode **over USB**, which is the path NeuroPad was built for, so they should work with a cable. If yours has a mode switch, set it to **Xbox / XInput / X-mode**. Tried one? Tell us in an issue, with the report from **Settings > Something not working?**, or write from the app with **Settings > Report an issue**.
 
 **Wired controllers made for Xbox One or Xbox Series**, such as Microsoft's own on a cable and the 8BitDo Ultimate C Wired Controller for Xbox, have no such mode and need none: they speak the Xbox One / Series USB protocol. In 3.0.1 and older their buttons work and their rumble does not. The version after 3.0.1 reads that protocol, rumble included. It asks for USB access the first time; without it, the buttons still work.
 
@@ -226,7 +226,7 @@ Buttons and sticks work since 2.1: pair the gamepad with the phone as usual, the
 
 Tried NeuroPad with another controller? Tell us in [Discussions](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/discussions) so it can be added here.
 
-> **Status:** NeuroPad is made and tested on a Nothing Phone (2) with Android 16 and a GameSir G8 Plus (MFi). The other [confirmed controllers](#confirmed-controllers) come from user reports. Not confirmed on real hardware yet: root mode, Android 7, and setting up a TV from the phone. If something does not work for you, please [open an issue](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues) and attach the report from **Settings > Something not working? > Share report**. [Version 1.0](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v1.0.0) stays available.
+> **Status:** NeuroPad is made and tested on a Nothing Phone (2) with Android 16 and a GameSir G8 Plus (MFi). The other [confirmed controllers](#confirmed-controllers) come from user reports. Not confirmed on real hardware yet: root mode, Android 7, and setting up a TV from the phone. If something does not work for you, please [open an issue](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/issues) and attach the report from **Settings > Something not working? > Share report**, or tap **Settings > Report an issue** to write an email with the report attached. [Version 1.0](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v1.0.0) stays available.
 
 Tried another controller? An issue that says whether buttons and rumble worked helps the list grow.
 
@@ -326,7 +326,7 @@ Update to 2.1 or newer. Android saw the real controller next to the virtual one;
 Fixed in 2.1. In earlier versions the right stick of the Xbox 360 profile drove the triggers instead.
 
 **Is it safe?**
-The app is open source, needs no account and shows no ads. It uses the internet only to ask GitHub whether there is a newer version, which you can turn off. Android requires the `INTERNET` permission for any network connection, including the ones to the phone's own ADB service and to a TV you set up.
+The app is open source, needs no account and shows no ads. It uses the internet only to ask GitHub whether there is a newer version, which you can turn off. **Report an issue** opens your own email app; the report leaves your device only if you send that email. Android requires the `INTERNET` permission for any network connection, including the ones to the phone's own ADB service and to a TV you set up.
 
 ## Build from source
 

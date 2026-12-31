@@ -156,6 +156,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var captureTarget by mutableStateOf<Int?>(null)
     var checks by mutableStateOf<List<Check>>(emptyList()); private set
     var report by mutableStateOf<String?>(null)
+    /** Asks before "Report an issue" opens the email app. */
+    var reporting by mutableStateOf(false)
     var batteryExempt by mutableStateOf(true); private set
 
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -808,11 +810,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun shareReport() {
         viewModelScope.launch {
-            val file = withContext(Dispatchers.IO) {
-                File(context.cacheDir, "shared").apply { mkdirs() }
-                    .resolve("neuropad_diagnostics.txt").apply { writeText(report ?: Diagnostics.buildReport(context)) }
-            }
+            val file = withContext(Dispatchers.IO) { reportFile(report ?: Diagnostics.buildReport(context)) }
             share(file, "text/plain", "Share diagnostics")
+        }
+    }
+
+    private fun reportFile(text: String) = File(context.cacheDir, "shared").apply { mkdirs() }
+        .resolve("neuropad_diagnostics.txt").apply { writeText(text) }
+
+    /** Opens the user's email app with a message to the developer and the report attached. */
+    fun writeReportEmail() {
+        reporting = false
+        busy = "Collecting diagnostics"
+        viewModelScope.launch {
+            try {
+                val (subject, body, file) = withContext(Dispatchers.IO) {
+                    val text = try {
+                        Diagnostics.buildReport(context)
+                    } catch (e: Throwable) { // a message without a report is still better than none
+                        "Could not build the report: $e"
+                    }
+                    Triple(Diagnostics.title(context), ReportEmail.body(Diagnostics.summary(context)), reportFile(text))
+                }
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                launchFirst(
+                    "No app found that can send the report.",
+                    ReportEmail.intent(subject, body, uri),
+                    Intent.createChooser(ReportEmail.intent(subject, body, uri, emailAppsOnly = false), "Send the report"),
+                )
+            } catch (e: Exception) {
+                say("Could not write the report: ${e.message}")
+            } finally {
+                busy = null
+            }
         }
     }
 

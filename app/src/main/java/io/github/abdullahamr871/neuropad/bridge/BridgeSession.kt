@@ -303,8 +303,7 @@ class BridgeSession(
                 "Try it over Bluetooth; wired support without that driver is planned."
         } else {
             "$name ($ids) is connected in a mode NeuroPad can't read yet. If it has a mode switch, set it to " +
-                "XInput / Xbox (X) mode and reconnect it. Otherwise please send the report from Settings > Something not working?, " +
-                "so support can be added."
+                "XInput / Xbox (X) mode and reconnect it. Otherwise tap Report an issue in Settings, so support can be added."
         }
     }
 
@@ -488,7 +487,7 @@ class BridgeSession(
                 // The driver reports this only once, so it is remembered for later tests.
                 inputRumbleFailed = true
                 BridgeState.padRumble.value = false
-                BridgeState.rumbleTest.value = "The gamepad refused to rumble. Send the report from Settings > Something not working?"
+                BridgeState.rumbleTest.value = "The gamepad refused to rumble. Tap Report an issue in Settings."
                 BridgeState.log("Rumble", "The controller refused rumble: ${obj.optString("message")}")
             }
             "error" -> {
@@ -676,10 +675,10 @@ class BridgeSession(
         BridgeState.log("Rumble", if (lastRumbleWriteOk) "Test sent to the gamepad" else "Test failed: the gamepad did not accept the rumble command")
         BridgeState.rumbleTest.value = when {
             source == Source.INPUT && inputRumbleFailed ->
-                "The gamepad refused to rumble. Send the report from Settings > Something not working?"
+                "The gamepad refused to rumble. Tap Report an issue in Settings."
             lastRumbleWriteOk -> "Test sent. If the gamepad did not vibrate, it may have no motors."
             BridgeState.padRumble.value == false -> "Not sent: this gamepad has no rumble over this connection."
-            else -> "The gamepad refused to rumble. Send the report from Settings > Something not working?"
+            else -> "The gamepad refused to rumble. Tap Report an issue in Settings."
         }
         synchronized(scheduler) {
             if (!scheduler.isShutdown) {
