@@ -22,7 +22,7 @@ Controller not vibrating in Android games? NeuroPad fixes it.
 
 Plug a USB-C gamepad into an Android phone and the buttons work, but the **vibration never does**: Android does not pass rumble on to most USB controllers. NeuroPad fixes that. It shows games a **virtual controller** (Xbox or PlayStation) that Android fully supports, feeds it with your gamepad, and sends the rumble of the game back to the motors of the real pad.
 
-For rumble you need an **XInput (Xbox-mode) gamepad on a USB cable**. Confirmed on the **GameSir G8 Plus (MFi)** and the **Razer Kishi Ultra**. [Bluetooth gamepads](#bluetooth-gamepads) work too, for buttons and sticks.
+For rumble you need an **Xbox-mode (XInput) or Xbox gamepad on a USB cable**. Confirmed on the **GameSir G8 Plus (MFi)**, the **GameSir Nova Lite** and the **Razer Kishi Ultra**. [Bluetooth gamepads](#bluetooth-gamepads) work too, for buttons and sticks.
 
 <p align="center">
   <img src="docs/screenshots/home_setup.png" width="24%" alt="Play tab on the first start: set up the connection">
@@ -52,6 +52,8 @@ For rumble you need an **XInput (Xbox-mode) gamepad on a USB cable**. Confirmed 
 
 ## What is new in 3
 
+- **Rumble for wired Xbox One and Xbox Series controllers** (3.0.2), such as the 8BitDo Ultimate C for Xbox. Not confirmed on a real controller yet, so [reports are welcome](#controllers-that-should-work-over-usb-not-confirmed-yet).
+- **Report an issue** (3.0.2). Writes an email with everything needed to find a problem. You see it before it is sent.
 - **Says when there is an update** (3.0.1). A notice on the Play tab when a newer version is out, and a check in **Settings > Updates**.
 - **Port 5555 without a computer.** On Android 11 and newer, NeuroPad opens port 5555 on the phone by itself. After that you play without Wi-Fi, until the phone restarts.
 - **A connection that stays.** Changing an option no longer drops it. It ends when you close the port or the phone restarts.
@@ -74,6 +76,7 @@ The full list is in the [changelog](CHANGELOG.md).
 - **Vibrate the phone too.** Plays game rumble on the phone's own motor, for gamepads that cannot rumble.
 - **Button remapping.** Default, Nintendo (A/B and X/Y swapped) or a fully custom layout, including back paddles.
 - **Live gamepad test, rumble test and a report** to see what arrives and why something does not.
+- **Report an issue** opens your email app with that report attached.
 - **Follows the gamepad.** NeuroPad turns off when the gamepad disconnects and can turn on by itself when it connects.
 - **Made for the grip.** The app turns sideways while a gamepad is connected, and then uses the whole screen.
 - **Says when there is an update**, on the Play tab and in **Settings > Updates**.
@@ -81,14 +84,14 @@ The full list is in the [changelog](CHANGELOG.md).
 
 ## Download
 
-**[Download NeuroPad 3.0.1](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v3.0.1)** &nbsp;·&nbsp; [all releases](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases)
+**[Download NeuroPad 3.0.2](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/tag/v3.0.2)** &nbsp;·&nbsp; [all releases](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases)
 
 | File | Use it when |
 | :--- | :--- |
-| `NeuroPad_3.0.1_OneClick_Installer.zip` | You have a computer nearby. Installs everything with one double-click. |
-| `NeuroPad_3.0.1.apk` | You want to install straight on the phone, tablet or TV. |
+| `NeuroPad_3.0.2_OneClick_Installer.zip` | You have a computer nearby. Installs everything with one double-click. |
+| `NeuroPad_3.0.2.apk` | You want to install straight on the phone, tablet or TV. |
 
-Version 3.0.1 installs over 3.0.0, 2.1.3 and 2.1.2 and keeps your settings. From 2.1.1 or older, uninstall first: those were signed with another key.
+Version 3.0.2 installs over 3.0.1, 3.0.0, 2.1.3 and 2.1.2 and keeps your settings. From 2.1.1 or older, uninstall first: those were signed with another key.
 
 ## Requirements
 
@@ -112,7 +115,7 @@ When it says **Connected**, connect your gamepad, choose the controller type gam
 
 **On the phone, without a computer (Android 11+)**
 
-1. Install `NeuroPad_3.0.1.apk`, tap **Start setup** and choose **Port 5555**.
+1. Install `NeuroPad_3.0.2.apk`, tap **Start setup** and choose **Port 5555**.
 2. Follow the steps. NeuroPad asks for USB debugging, Wi-Fi and Wireless debugging, one after the other.
 3. The first time, a notification asks for the pairing code. In Developer options, tap the text **Wireless debugging**, then **Pair device with pairing code**, and type the six digits into the notification.
 4. NeuroPad opens the port and connects. From now on it needs no Wi-Fi.
@@ -132,7 +135,7 @@ Android closes the port when the phone restarts. Afterwards, connect it again an
 
 ### Wireless debugging
 
-1. Install `NeuroPad_3.0.1.apk`, tap **Start setup** and choose **Wireless debugging**.
+1. Install `NeuroPad_3.0.2.apk`, tap **Start setup** and choose **Wireless debugging**.
 2. Tap **Start pairing**. In Developer options, turn on **Wireless debugging**, tap the text itself and choose **Pair device with pairing code**.
 3. Type the six digits into the NeuroPad notification.
 
@@ -146,7 +149,7 @@ Tap **Start setup**, choose **Root** and grant superuser access. No ADB, Wi-Fi o
 
 On a TV the Wireless debugging pairing code disappears as soon as you leave the dialog, and TVs show no notification to type it into. So the TV is set up **from your phone**:
 
-1. Install `NeuroPad_3.0.1.apk` on the TV (for example with a file manager from a USB stick, or `adb install`) and on your phone.
+1. Install `NeuroPad_3.0.2.apk` on the TV (for example with a file manager from a USB stick, or `adb install`) and on your phone.
 2. On the TV, in **Settings > Device Preferences > About**, click **Build** seven times. The TV must be on **Wi-Fi**: Android switches Wireless debugging straight back off on Ethernet only (the cable can stay plugged in).
 3. On the TV, open **Developer options > Wireless debugging**, turn it on and open **Pair device with pairing code**. Leave that dialog open.
 4. On the phone, open NeuroPad > **Connection**, choose **A TV or TV box** and tap **Set up the TV**. Enter the TV's IP address, the pairing port and code, and the port shown under **IP address & Port**, then tap **Open port 5555 on the TV**.
@@ -178,6 +181,7 @@ If `adb` in Termux fails with a linker error, run `pkg upgrade` first.
 | GameSir G8 Plus (MFi), USB | Works, rumble included (Nothing Phone 2, Android 16). Switch it to **XInput mode** by hand; in Android / HID mode it has no rumble |
 | Razer Kishi Ultra, USB | Works (two user reports) |
 | Spinbot Arcade, USB | Works, rumble included (user report) |
+| GameSir Nova Lite, USB cable or its 2.4 GHz dongle | Works in XInput mode, rumble included (user report) |
 | GameSir G8 Plus / G8+ Galileo, Bluetooth | Input works; **no rumble** (Android exposes none for it over Bluetooth). Use the cable for rumble |
 | Spinbot Arcade, Bluetooth | Input works; **no rumble** over Bluetooth (user report) |
 
@@ -185,7 +189,7 @@ If `adb` in Termux fails with a linker error, run `pkg upgrade` first.
 
 Nobody has confirmed these with NeuroPad yet. They have an XInput (Xbox) mode **over USB**, which is the path NeuroPad was built for, so they should work with a cable. If yours has a mode switch, set it to **Xbox / XInput / X-mode**. Tried one? Tell us in an issue, with the report from **Settings > Something not working?**, or write from the app with **Settings > Report an issue**.
 
-**Wired controllers made for Xbox One or Xbox Series**, such as Microsoft's own on a cable and the 8BitDo Ultimate C Wired Controller for Xbox, have no such mode and need none: they speak the Xbox One / Series USB protocol. In 3.0.1 and older their buttons work and their rumble does not. The version after 3.0.1 reads that protocol, rumble included. It asks for USB access the first time; without it, the buttons still work.
+**Wired controllers made for Xbox One or Xbox Series**, such as Microsoft's own on a cable and the 8BitDo Ultimate C Wired Controller for Xbox, have no such mode and need none: they speak the Xbox One / Series USB protocol. NeuroPad speaks it since 3.0.2, rumble included. Before, their buttons worked and their rumble did not. Android asks whether NeuroPad may use the controller. If its buttons do not work, unplug it, plug it in again, turn NeuroPad on and refuse that access: NeuroPad then reads it as before 3.0.2, without rumble. Please [tell us](https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/discussions) how yours does.
 
 **Mobile (phone clamp) controllers with rumble motors**
 
@@ -216,7 +220,7 @@ Buttons and sticks work since 2.1: pair the gamepad with the phone as usual, the
 | Brand | Controllers |
 | :--- | :--- |
 | Microsoft | Xbox 360 wired controller, Xbox One controller, Xbox Series X/S controller, Xbox Elite Series 1 / 2 |
-| GameSir | T4 Pro, T4 Kaleid, Nova Lite, Cyclone 2 |
+| GameSir | T4 Pro, T4 Kaleid, Cyclone 2 |
 | Razer | Wolverine V2 / V2 Chroma / V3 |
 | 8BitDo | Ultimate (wired / 2.4G), Ultimate C, Pro 2, SN30 Pro |
 | Flydigi | Vader 3 / Vader 3 Pro / Vader 4 Pro, Apex 4 |

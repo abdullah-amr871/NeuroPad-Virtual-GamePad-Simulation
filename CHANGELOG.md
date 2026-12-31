@@ -1,20 +1,32 @@
 # Changelog
 
-## Unreleased
+## 3.0.2
+
+Installs over 3.0.1, 3.0.0, 2.1.3 and 2.1.2 (same signing key). From 2.1.1 or older, uninstall first.
 
 ### Added
 
 - **Rumble for wired controllers made for Xbox One and Xbox Series**, such as the 8BitDo Ultimate C Wired
   Controller for Xbox. NeuroPad now speaks their USB protocol. Before, it could only read them through
   Android, where many phones offer no rumble for them. Not confirmed on a real controller yet.
-  NeuroPad asks for USB access to such a controller; without it, the buttons work as before.
+  Android asks whether NeuroPad may use the controller; without that, its buttons work as before.
+- **Report an issue**, in Settings and when NeuroPad could not start. It opens your email app with a message
+  to the developer and the diagnostics report attached. Nothing is sent until you send the email.
+- **Settings > More rumble options > Swap heavy and light**, off by default, for games and emulators that
+  mix up a gamepad's two motors.
+- The report also has the last crash and how Android ended the app before, and says what each USB device speaks.
+
+### Changed
+
+- The report no longer contains network or Bluetooth addresses.
 
 ### Fixed
 
 - A controller on a cable keeps its own name when NeuroPad is turned on, instead of the one of Android's
   driver ("Generic X-Box pad").
 - No more advice to switch the mode of a controller that has no modes.
-- With a second controller connected over Bluetooth, NeuroPad uses the one on the cable for these too.
+- With a second controller connected over Bluetooth, NeuroPad also uses the one on the cable when that is
+  one made for Xbox One or Xbox Series.
 
 ## 3.0.1
 

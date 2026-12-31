@@ -68,6 +68,10 @@ a 1.0 driver, which prints no greeting, is still accepted.
    high-priority thread.
 2. `XInputParser` turns the 20-byte Xbox 360 packet into a `PadState`: sticks and triggers
    as 0..255, the D-pad as a hat value, and 16 logical buttons.
+   Controllers made for Xbox One and Xbox Series offer another interface instead (subclass
+   `0x47`, protocol `0xD0`). `GipProtocol` starts them, answers what they want acknowledged and
+   turns their messages into the same `PadState`. If Android refuses the USB access, the driver
+   reads them from `/dev/input`, without rumble.
 3. `ReportBuilder` applies the button layout and the Select + Start shortcut, then
    produces the input report of the selected profile:
 
@@ -147,7 +151,7 @@ app/src/main/java/io/github/abdullahamr871/neuropad/
   adb/       ADB client, mDNS discovery, pairing service
   bridge/    GamepadBridgeService (foreground), BridgeSession, Shell, DaemonInstaller,
              Settings, BridgeState (StateFlows observed by the UI), Quick Settings tile
-  haptics/   PhoneVibrationMirror, Diagnostics
+  haptics/   PhoneVibrationMirror, Diagnostics, CrashLog
   update/    Updates: asks GitHub for the newest release, at most once a day
   ui/        Compose screens and AppViewModel
 ```
@@ -158,10 +162,12 @@ state, rumble levels, counters and the activity log.
 ## Testing
 
 - `app/src/test/.../core` covers the input path, the rumble path and the protocol.
+- `UsbGamepadManagerTest` and `CableGamepadSessionTest` run the USB part and a whole session
+  with a simulated controller and driver.
 - `ScreenshotTest` renders the screens on the JVM with Robolectric and Roborazzi
   (`./gradlew :app:testDebugUnitTest -Pscreenshots`), which also produces the images in
   `docs/screenshots`.
 - `daemon/test_json.c` tests the driver's JSON helpers on any host.
 
-What cannot be tested without hardware: the USB transfer itself, the ADB transports and
+What cannot be tested without hardware: real USB transfers, the ADB transports and
 the behaviour of each phone's kernel HID drivers.
