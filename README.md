@@ -94,7 +94,7 @@ Version 3.0.1 installs over 3.0.0, 2.1.3 and 2.1.2 and keeps your settings. From
 
 - An **ARM** phone, tablet, Android TV or TV box (64-bit or 32-bit) with USB host (OTG) support.
 - Android 7.0 or newer. Setup without a computer needs Android 11 or newer.
-- For rumble: a USB gamepad with rumble motors that speaks **XInput** (the Xbox 360 protocol).
+- For rumble: a USB gamepad with rumble motors that speaks **XInput** (the Xbox 360 protocol). Gamepads made for Xbox One and Xbox Series use another protocol, see [below](#controllers-that-should-work-over-usb-not-confirmed-yet).
 
 ## Set up
 
@@ -185,6 +185,8 @@ If `adb` in Termux fails with a linker error, run `pkg upgrade` first.
 
 Nobody has confirmed these with NeuroPad yet. They have an XInput (Xbox) mode **over USB**, which is the path NeuroPad was built for, so they should work with a cable. If yours has a mode switch, set it to **Xbox / XInput / X-mode**. Tried one? Tell us in an issue, with the report from **Settings > Something not working?**.
 
+**Wired controllers made for Xbox One or Xbox Series**, such as Microsoft's own on a cable and the 8BitDo Ultimate C Wired Controller for Xbox, have no such mode and need none: they speak the Xbox One / Series USB protocol. In 3.0.1 and older their buttons work and their rumble does not. The version after 3.0.1 reads that protocol, rumble included. It asks for USB access the first time; without it, the buttons still work.
+
 **Mobile (phone clamp) controllers with rumble motors**
 
 | Brand | Controllers |
@@ -247,14 +249,14 @@ If a game shows no rumble with one type, try another: which types can vibrate de
 ```
  USB gamepad                NeuroPad app                   Android
  -----------               ---------------               -----------
-   buttons  --- XInput -->  UsbGamepadManager
-                            XInputParser
+   buttons  --- USB ----->  UsbGamepadManager
+                            XInputParser / GipProtocol
                             ReportBuilder  --- JSON --->  uinput_proto  --> /dev/uhid --> kernel HID driver --> games
                                                           (shell user)
    motors   <-- rumble ---  RumbleParser   <-- JSON ----  uinput_proto  <-- output reports <-- game rumble
 ```
 
-1. The app claims the gamepad's XInput interface through the USB host API. That also detaches the kernel's own driver, so games do not see the pad twice.
+1. The app claims the gamepad's interface (XInput, or Xbox One / Series) through the USB host API. That also detaches the kernel's own driver, so games do not see the pad twice.
 2. A small native program, [`uinput_proto`](daemon/), creates the virtual controller through `/dev/uhid`. Only the Android *shell* user (or root) may open that device, which is why the program is started through ADB.
 3. Input reports flow from the pad to the virtual controller; output (rumble) reports flow back and are written to the pad's motors.
 

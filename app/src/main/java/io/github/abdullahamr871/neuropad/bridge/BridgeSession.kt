@@ -13,7 +13,7 @@ import io.github.abdullahamr871.neuropad.core.HidProtocol
 import io.github.abdullahamr871.neuropad.core.PadState
 import io.github.abdullahamr871.neuropad.core.ReportBuilder
 import io.github.abdullahamr871.neuropad.core.RumbleParser
-import io.github.abdullahamr871.neuropad.core.XInputParser
+import io.github.abdullahamr871.neuropad.core.UsbProtocol
 import io.github.abdullahamr871.neuropad.haptics.PhoneRumble
 import io.github.abdullahamr871.neuropad.haptics.PhoneVibrationMirror
 import io.github.abdullahamr871.neuropad.input.InputGamepads
@@ -47,11 +47,11 @@ class BridgeSession(
     private val onLost: (reason: String) -> Unit,
     /** Called once when the gamepad is unplugged while the session is running. */
     private val onGamepadGone: () -> Unit,
+    private val shell: Shell = Shell(context, settings.accessMode == AccessMode.ROOT),
 ) : UsbGamepadManager.Listener {
 
     val profile: EmulationProfile = settings.profile
     private val usb = UsbGamepadManager(context, this)
-    private val shell = Shell(context, settings.accessMode == AccessMode.ROOT)
     private val splitter = HapticSplitter()
     @Volatile private var builder = newBuilder()
     @Volatile private var gain = settings.rumbleGain
@@ -94,6 +94,8 @@ class BridgeSession(
     // Controllers read through /dev/input (Bluetooth, USB HID).
     private enum class Source { NONE, USB, INPUT }
     @Volatile private var source = Source.NONE
+    /** The pad on the cable, while Android can still take over if USB does not work out. */
+    @Volatile private var androidFallback: UsbDevice? = null
     private class Candidate(val path: String, val name: String, val vendorId: Int, val productId: Int, val bus: Int)
     private val candidates = mutableListOf<Candidate>()
     @Volatile private var scanLatch = CountDownLatch(1)
@@ -140,7 +142,7 @@ class BridgeSession(
             connectAdb()
         } else {
             step("Requesting root")
-            if (!Shell.hasRoot()) throw IllegalStateException("Root access was denied.")
+            if (!shell.isRootGranted()) throw IllegalStateException("Root access was denied.")
         }
 
         step("Checking the driver")
@@ -180,21 +182,24 @@ class BridgeSession(
             onCaller = ::onVibrationCaller,
         ) { l, r -> applyRumble(l, r, RumbleSource.PHONE_VIBRATION) }.also { it.start() }
 
-        // The raw USB path only understands XInput. A USB pad in HID mode that merely has a
-        // gamepad-like name goes through /dev/input like a Bluetooth pad, when Android sees it.
+        // The raw USB path only understands the two Xbox protocols. A USB pad in HID mode that merely
+        // has a gamepad-like name goes through /dev/input like a Bluetooth pad, when Android sees it.
         val usbPad = UsbGamepadManager.findCompatible(context)
+        val protocol = usbPad?.let(UsbGamepadManager::protocol)
         val androidPad = InputGamepads.first(context)
         when {
-            usbPad != null && UsbGamepadManager.hasXInputInterface(usbPad) -> {
+            protocol != null -> {
                 source = Source.USB
-                BridgeState.inputPath.value = "USB (XInput)"
+                // Up to 3.0.1 these were always read through Android.
+                if (protocol == UsbProtocol.GIP) androidFallback = usbPad
+                BridgeState.inputPath.value = protocol.label
                 usb.register()
                 usb.scanAndConnect()
             }
             androidPad != null -> {
                 step("Opening the gamepad")
-                openInputController()
-                BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
+                openInputController(usbPad)
+                BridgeState.inputPath.value = ANDROID_INPUT
                 if (usbPad != null && UsbGamepadManager.hasXInputMode(usbPad) && !inputHasRumble) {
                     // A pad on a cable that is not in XInput mode, such as a GameSir G8+ MFi
                     // left in Android / HID mode: input works, rumble needs XInput mode.
@@ -210,7 +215,7 @@ class BridgeSession(
             else -> {
                 step("Opening the gamepad")
                 openInputController()
-                BridgeState.inputPath.value = "Android input (Bluetooth / HID)"
+                BridgeState.inputPath.value = ANDROID_INPUT
             }
         }
         publish(BridgeStatus.Running(profile.deviceName))
@@ -221,13 +226,17 @@ class BridgeSession(
      * Asks the driver for the controllers Android sees and reads one of them exclusively.
      * Exclusive access (EVIOCGRAB) also takes the pad away from Android, so games only see
      * the virtual controller and no press arrives twice.
+     *
+     * @param usbPad the gamepad on the cable, if there is one.
+     * @param only take that one, not another controller that is connected as well.
      */
-    private fun openInputController() {
+    private fun openInputController(usbPad: UsbDevice? = null, only: Boolean = false) {
         synchronized(candidates) { candidates.clear() }
         scanLatch = CountDownLatch(1)
         write(HidProtocol.EVDEV_SCAN)
         scanLatch.await(3000, TimeUnit.MILLISECONDS)
         val found = synchronized(candidates) { candidates.toList() }
+            .filter { !only || usbPad == null || it.vendorId == usbPad.vendorId && it.productId == usbPad.productId }
         if (found.isEmpty()) {
             throw IllegalStateException(
                 if (greeted) "No gamepad found. Connect it by USB or Bluetooth, then try again."
@@ -246,8 +255,43 @@ class BridgeSession(
         inputOpenError?.let { throw IllegalStateException("Could not read ${pick.name}: $it") }
         if (mapper == null) throw IllegalStateException("The driver did not open ${pick.name}.")
         source = Source.INPUT
-        BridgeState.usbDeviceName.value = pick.name
+        BridgeState.usbDeviceName.value = UsbGamepadManager.nameFor(usbPad, pick.name, pick.vendorId, pick.productId)
         if (!inputHasRumble && pick.bus == BUS_USB) BridgeState.padNote.value = NO_RUMBLE_ON_CABLE
+    }
+
+    /**
+     * Reads a pad that is out of reach over USB the way NeuroPad did up to 3.0.1: its buttons work,
+     * its rumble does not. The session goes on either way; starting over would only ask for the
+     * refused access again.
+     */
+    private fun readThroughAndroid(usbPad: UsbDevice, reason: String, denied: Boolean) {
+        usb.unregister()
+        val way = if (denied) "Turn NeuroPad off and on again, and allow the USB access." else "Reconnect it and turn NeuroPad on again."
+        try {
+            // Given back over USB, the pad needs a moment to show up in Android again.
+            var attempts = if (denied) 1 else GIVEN_BACK_ATTEMPTS
+            while (true) {
+                try {
+                    openInputController(usbPad, only = true)
+                    break
+                } catch (e: IllegalStateException) {
+                    if (stopping || --attempts == 0) throw e
+                    Thread.sleep(GIVEN_BACK_WAIT_MS)
+                }
+            }
+        } catch (e: Exception) {
+            if (stopping) return
+            BridgeState.log("Bridge", "Android does not offer the gamepad either: ${e.message}")
+            BridgeState.padNote.value =
+                (if (denied) "NeuroPad cannot read this gamepad without USB access. " else "This gamepad did not answer over USB. ") + way
+            return
+        }
+        BridgeState.inputPath.value = ANDROID_INPUT
+        BridgeState.log("Bridge", "Reading the gamepad through Android, without rumble ($reason)")
+        if (!inputHasRumble) {
+            BridgeState.padNote.value =
+                (if (denied) "Without USB access this gamepad has no rumble. " else "This gamepad did not answer over USB, so it has no rumble. ") + way
+        }
     }
 
     private fun unreadableUsbPad(dev: UsbDevice): String {
@@ -681,6 +725,7 @@ class BridgeSession(
 
     override fun onConnected(device: UsbDevice, name: String) {
         source = Source.USB
+        androidFallback = null
         BridgeState.usbDeviceName.value = name
         BridgeState.padRumble.value = usb.hasRumbleEndpoint
         if (!usb.hasRumbleEndpoint) BridgeState.padNote.value = NO_RUMBLE_ON_CABLE
@@ -707,10 +752,19 @@ class BridgeSession(
 
     override fun onMessage(message: String) = BridgeState.log("USB", message)
 
-    override fun onPacket(data: ByteArray, length: Int) {
+    override fun onUnavailable(reason: String, denied: Boolean) {
+        val pad = androidFallback ?: return
+        androidFallback = null
+        // Asking the driver takes a moment, and this can be the main thread.
+        synchronized(scheduler) {
+            if (!scheduler.isShutdown) scheduler.execute { readThroughAndroid(pad, reason, denied) }
+        }
+    }
+
+    override fun onPacket(state: PadState?, data: ByteArray, length: Int) {
         val t0 = System.nanoTime()
         usbPackets++
-        onState(XInputParser.parse(data, length), t0) {
+        onState(state, t0) {
             buildString(48) {
                 for (i in 0 until minOf(length, 16)) append("%02X ".format(data[i].toInt() and 0xFF))
             }.trim()
@@ -807,6 +861,7 @@ class BridgeSession(
         const val VIRTUAL_UNIQ = "aa:bb:cc:dd:ee:ff"
         const val UHID_OUTPUT_REPORT = 1
         const val BUS_USB = 0x03
+        private const val ANDROID_INPUT = "Android input (Bluetooth / HID)"
         private const val NO_RUMBLE_ON_CABLE = "This gamepad offers no rumble on Android. If it has an Xbox (XInput) mode, " +
             "switch it to that and reconnect it."
         const val BUS_BLUETOOTH = 0x05
@@ -816,5 +871,8 @@ class BridgeSession(
         const val SYSTEM_CALLER_WINDOW_NANOS = 400_000_000L
         const val HELD_RUMBLE_MAX_AGE_NANOS = 150_000_000L
         const val GAP_BRIDGE_MS = 15L
+
+        const val GIVEN_BACK_ATTEMPTS = 6
+        const val GIVEN_BACK_WAIT_MS = 300L
     }
 }
