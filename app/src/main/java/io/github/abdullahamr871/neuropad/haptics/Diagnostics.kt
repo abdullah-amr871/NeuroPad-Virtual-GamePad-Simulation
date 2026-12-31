@@ -1,10 +1,13 @@
 package io.github.abdullahamr871.neuropad.haptics
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import android.hardware.input.InputManager
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.view.InputDevice
+import androidx.annotation.RequiresApi
 import io.github.abdullahamr871.neuropad.BuildConfig
 import io.github.abdullahamr871.neuropad.adb.AdbConnectionManager
 import io.github.abdullahamr871.neuropad.bridge.AccessMode
@@ -17,6 +20,9 @@ import io.github.abdullahamr871.neuropad.bridge.Shell
 import io.github.abdullahamr871.neuropad.input.InputGamepads
 import io.github.abdullahamr871.neuropad.usb.UsbGamepadManager
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** One line of the rumble-chain checklist. */
 data class Check(val title: String, val ok: Boolean?, val detail: String)
@@ -32,9 +38,7 @@ object Diagnostics {
         val settings = Settings(context)
         val counters = BridgeState.counters.value
         val running = GamepadBridgeService.isRunning
-        val usbName = BridgeState.usbDeviceName.value
-        val pad = usbName ?: UsbGamepadManager.findCompatible(context)?.let(UsbGamepadManager::displayName)
-            ?: InputGamepads.first(context)?.name
+        val pad = gamepad(context)
         val virtual = virtualDevice(context, settings)
         return listOf(
             Check(
@@ -91,8 +95,39 @@ object Diagnostics {
     private fun hasVibrator(device: InputDevice): Boolean =
         if (Build.VERSION.SDK_INT >= 31) device.vibratorManager.vibratorIds.isNotEmpty() else device.vibrator.hasVibrator()
 
+    /** The few facts that say most, for the text and the subject of a message. */
+    fun summary(context: Context): String = buildString {
+        val settings = Settings(context)
+        appendLine("NeuroPad ${BuildConfig.VERSION_NAME} on ${device()}, Android ${Build.VERSION.RELEASE}")
+        appendLine("Gamepad: ${gamepad(context) ?: "none"}")
+        appendLine("Games see: ${if (settings.profileChosen) settings.profile.shortLabel else "not chosen"}")
+        appendLine("NeuroPad is ${BridgeState.status.value.describe()}")
+        BridgeState.inputPath.value?.let { appendLine("Read through: $it") }
+        BridgeState.padNote.value?.let { appendLine("Note: $it") }
+        BridgeState.rumbleTest.value?.let { appendLine("Rumble test: $it") }
+    }
+
+    fun title(context: Context): String =
+        "NeuroPad ${BuildConfig.VERSION_NAME} issue: ${gamepad(context) ?: "no gamepad"}, ${device()}"
+
+    private fun device() =
+        if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    private fun gamepad(context: Context): String? = BridgeState.usbDeviceName.value
+        ?: UsbGamepadManager.findCompatible(context)?.let(UsbGamepadManager::displayName)
+        ?: InputGamepads.first(context)?.name
+
+    private val ipAddress = Regex("""\b(?!127\.)\d{1,3}(\.\d{1,3}){3}\b""")
+    private val hardwareAddress = Regex("""\b[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}\b""")
+
+    /** Reports get posted and mailed: where a TV or a gamepad can be reached is nobody's business. */
+    internal fun withoutAddresses(text: String): String =
+        text.replace(ipAddress, "(address)").replace(hardwareAddress, "(address)")
+
     /** Full text report. Runs shell commands, so call it from a background thread. */
-    fun buildReport(context: Context): String = buildString {
+    fun buildReport(context: Context): String = withoutAddresses(collect(context))
+
+    private fun collect(context: Context): String = buildString {
         val settings = Settings(context)
         val profile = settings.profile
         appendLine("NeuroPad ${BuildConfig.VERSION_NAME} diagnostics")
@@ -189,6 +224,38 @@ object Diagnostics {
         appendLine()
         appendLine("--- Log ---")
         BridgeState.log.value.takeLast(120).forEach(::appendLine)
+        appendLine()
+        append(troubles(context))
+    }
+
+    /** Crashes and other ways Android ended the app, which the log above cannot tell. */
+    internal fun troubles(context: Context): String = buildString {
+        appendLine("--- Last crash ---")
+        appendLine(CrashLog.last(context)?.trimEnd() ?: "none")
+        if (Build.VERSION.SDK_INT < 30) return@buildString
+        appendLine()
+        appendLine("--- How the app ended before ---")
+        val ends = try {
+            context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(null, 0, 5)
+        } catch (_: Exception) {
+            emptyList()
+        }
+        if (ends.isEmpty()) appendLine("nothing recorded")
+        val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        for (end in ends) appendLine("${time.format(Date(end.timestamp))}  ${reason(end.reason)}  ${end.description ?: ""}".trimEnd())
+    }
+
+    @RequiresApi(30)
+    private fun reason(code: Int): String = when (code) {
+        ApplicationExitInfo.REASON_CRASH -> "crash"
+        ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+        ApplicationExitInfo.REASON_ANR -> "not responding"
+        ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
+        ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "used too much"
+        ApplicationExitInfo.REASON_USER_REQUESTED -> "ended by the user"
+        ApplicationExitInfo.REASON_SIGNALED -> "killed"
+        ApplicationExitInfo.REASON_EXIT_SELF -> "ended itself"
+        else -> "reason $code"
     }
 
     /** Writes the report where a file manager and the share sheet can reach it. */

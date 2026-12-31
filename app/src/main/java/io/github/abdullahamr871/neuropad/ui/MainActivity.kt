@@ -201,6 +201,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (vm.remind) SupportReminder(vm, onClose = vm::closeReminder)
+                if (vm.reporting) ReportDialog(vm)
                 vm.busy?.let { text ->
                     AlertDialog(
                         onDismissRequest = {},

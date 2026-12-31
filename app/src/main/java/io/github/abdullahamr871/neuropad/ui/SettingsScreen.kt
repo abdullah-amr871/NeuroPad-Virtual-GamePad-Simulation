@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.AlertDialog
@@ -71,6 +72,7 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit, onNavigate: (Int) -> Un
 
         Panel {
             OpenRow("Connection", "How NeuroPad reaches Android", Icons.Rounded.Link) { onNavigate(AppViewModel.TAB_CONNECTION) }
+            OpenRow("Report an issue", "Email the developer", Icons.Rounded.BugReport) { vm.reporting = true }
             OpenRow("Support NeuroPad", "Donate, or help for free", Icons.Rounded.Favorite, SupportRed) { onNavigate(AppViewModel.TAB_SUPPORT) }
         }
     }, second = {
@@ -149,7 +151,7 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit, onNavigate: (Int) -> Un
                     },
                 )
             }
-            SideButton("Report a problem") { vm.openUrl(AppViewModel.REPO_URL + "/issues") }
+            SideButton("Open an issue on GitHub") { vm.openUrl(AppViewModel.REPO_URL + "/issues") }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SideButton("Full report", Modifier.weight(1f), onClick = vm::buildReport)
                 SideButton("Share report", Modifier.weight(1f), onClick = vm::shareReport)
@@ -201,6 +203,27 @@ fun SettingsScreen(vm: AppViewModel, onQuit: () -> Unit, onNavigate: (Int) -> Un
             dismissButton = { TextButton(onClick = { vm.report = null }) { Text("Close") } },
         )
     }
+}
+
+/** Says what the message will hold before anything is opened. */
+@Composable
+fun ReportDialog(vm: AppViewModel) {
+    AlertDialog(
+        onDismissRequest = { vm.reporting = false },
+        containerColor = Np.SurfaceHigh,
+        title = { Text("Report an issue") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("This opens your email app with a message to the developer. Write in it what goes wrong.")
+                Hint(
+                    "A report is attached: your device and Android version, connected gamepads, and NeuroPad's " +
+                        "settings, log and crashes. Nothing is sent until you send the email.",
+                )
+            }
+        },
+        confirmButton = { Button(onClick = vm::writeReportEmail) { Text("Write email") } },
+        dismissButton = { TextButton(onClick = { vm.reporting = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable
