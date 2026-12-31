@@ -33,7 +33,7 @@
   "description": "Brings rumble (vibration) back to USB gamepads on Android by showing games a virtual Xbox or PlayStation controller. No root needed.",
   "url": "https://abdullah-amr871.github.io/NeuroPad-Virtual-GamePad-Simulation/",
   "downloadUrl": "https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/latest",
-  "softwareVersion": "3.0.1",
+  "softwareVersion": "3.0.2",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -53,7 +53,7 @@
     { "@type": "Question", "name": "Do I need a computer or Wi-Fi?",
       "acceptedAnswer": { "@type": "Answer", "text": "Not on Android 11 and newer. NeuroPad opens port 5555 on the phone itself. That needs Wi-Fi for a moment; afterwards you play without Wi-Fi until the phone restarts." } },
     { "@type": "Question", "name": "Which controllers work with NeuroPad?",
-      "acceptedAnswer": { "@type": "Answer", "text": "For rumble: XInput (Xbox-mode) USB gamepads with rumble motors. Confirmed on the GameSir G8 Plus (MFi), Razer Kishi Ultra and Spinbot Arcade. Bluetooth gamepads work for buttons and sticks; their rumble needs the USB cable unless the phone is rooted." } },
+      "acceptedAnswer": { "@type": "Answer", "text": "For rumble: XInput (Xbox-mode) USB gamepads with rumble motors. Confirmed on the GameSir G8 Plus (MFi), GameSir Nova Lite, Razer Kishi Ultra and Spinbot Arcade. Wired controllers made for Xbox One and Xbox Series are supported since 3.0.2, but not confirmed yet. Bluetooth gamepads work for buttons and sticks; their rumble needs the USB cable unless the phone is rooted." } },
     { "@type": "Question", "name": "My gamepad has no rumble motors. Can the phone vibrate instead?",
       "acceptedAnswer": { "@type": "Answer", "text": "Yes. Turn on Settings > Vibrate the phone too, and game rumble also plays on the phone's own vibration motor." } },
     { "@type": "Question", "name": "Is NeuroPad free and safe?",
@@ -202,7 +202,7 @@ footer p{max-width:90ch;margin-bottom:8px}
       <h1>Controller not vibrating on Android? NeuroPad fixes it.</h1>
       <p>Plug in a USB gamepad and the buttons work, but the rumble never does. This free, open-source app brings it back to your games. No root needed.</p>
       <div class="cta">
-        <a class="btn" href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/latest">Download NeuroPad 3.0.1</a>
+        <a class="btn" href="https://github.com/abdullah-amr871/NeuroPad-Virtual-GamePad-Simulation/releases/latest">Download NeuroPad 3.0.2</a>
         <a class="btn second" href="#setup">See how it works</a>
       </div>
     </div>
@@ -263,6 +263,8 @@ footer p{max-width:90ch;margin-bottom:8px}
     <div class="wrap">
       <h2>New in 3</h2>
       <ul>
+        <li><b>Rumble for wired Xbox One and Xbox Series controllers</b>New in 3.0.2, for controllers such as the 8BitDo Ultimate C for Xbox. Not confirmed on a real one yet, so please tell us how yours does.</li>
+        <li><b>Report an issue</b>New in 3.0.2. Writes an email with everything needed to find the problem. You see it before it is sent.</li>
         <li><b>Says when there is an update</b>From 3.0.1 on, a notice in the app tells you when a newer version is out.</li>
         <li><b>Port 5555 without a computer</b>NeuroPad opens the port on the phone by itself, and then plays without Wi-Fi until the phone restarts.</li>
         <li><b>A connection that stays</b>Changing an option no longer drops it.</li>
@@ -278,11 +280,11 @@ footer p{max-width:90ch;margin-bottom:8px}
 
   <section class="wrap" id="controllers">
     <h2>Controllers</h2>
-    <p class="dim">For rumble you need an XInput (Xbox-mode) gamepad with rumble motors, on a USB cable. If yours has a mode switch, set it to Xbox or XInput.</p>
+    <p class="dim">For rumble you need an XInput (Xbox-mode) gamepad with rumble motors, or one made for Xbox One or Xbox Series, on a USB cable. If yours has a mode switch, set it to Xbox or XInput.</p>
     <div class="scroll" tabindex="0" role="region" aria-label="Controllers">
     <table>
       <tbody>
-        <tr><th scope="row">Confirmed over USB</th><td>GameSir G8 Plus (MFi), Razer Kishi Ultra, Spinbot Arcade</td></tr>
+        <tr><th scope="row">Confirmed over USB</th><td>GameSir G8 Plus (MFi), GameSir Nova Lite, Razer Kishi Ultra, Spinbot Arcade</td></tr>
         <tr><th scope="row">Should work over USB</th><td>GameSir X2 Pro, X3 Pro, X4 Aileron, T4 Pro, Cyclone 2. Razer Kishi V2 Pro, Kishi V3 Pro, Wolverine V2 and V3. 8BitDo Ultimate, Ultimate C, Pro 2, SN30 Pro. Flydigi Vader 3 and 4 Pro, Apex 4. Xbox 360, Xbox One, Xbox Series and Elite controllers.</td></tr>
         <tr><th scope="row">No rumble motors</th><td>GameSir G8 Galileo (original), GameSir X5 Lite, 8BitDo Ultimate Mobile. The phone can vibrate instead.</td></tr>
         <tr><th scope="row">Over Bluetooth</th><td>Buttons and sticks work. Rumble needs the USB cable, unless the phone is rooted.</td></tr>
@@ -300,6 +302,7 @@ footer p{max-width:90ch;margin-bottom:8px}
       <div><dt>Vibrate the phone too</dt><dd>For gamepads that cannot rumble.</dd></div>
       <div><dt>Phone vibration on the gamepad</dt><dd>For games that only vibrate the phone.</dd></div>
       <div><dt>Button layouts</dt><dd>Swap A with B and X with Y, or give every button its own job.</dd></div>
+      <div><dt>Swap the two motors</dt><dd>For games and emulators that mix up strong and weak vibration.</dd></div>
       <div><dt>Quick Settings tile</dt><dd>Turn NeuroPad on and off without leaving the game.</dd></div>
     </dl>
   </section>
