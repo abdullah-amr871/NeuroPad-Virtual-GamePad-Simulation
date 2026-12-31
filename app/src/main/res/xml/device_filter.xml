@@ -5,6 +5,8 @@
     <usb-device vendor-id="1118" product-id="654" />
     <usb-device class="255" subclass="93" protocol="1" />
     <usb-device class="255" subclass="93" protocol="129" />
+    <!-- Xbox One / Series controllers and gamepads licensed "for Xbox" -->
+    <usb-device class="255" subclass="71" protocol="208" />
     <!-- GameSir -->
     <usb-device vendor-id="13623" />
     <!-- Other vendors that ship XInput pads -->

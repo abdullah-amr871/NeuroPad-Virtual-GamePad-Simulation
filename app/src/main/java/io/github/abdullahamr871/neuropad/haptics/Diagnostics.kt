@@ -167,17 +167,7 @@ object Diagnostics {
         appendLine()
 
         appendLine("--- USB devices ---")
-        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        for (dev in usb.deviceList.values) {
-            appendLine(
-                "${UsbGamepadManager.displayName(dev)}  %04X:%04X  interfaces=${dev.interfaceCount}  compatible=${UsbGamepadManager.isCompatible(dev)}"
-                    .format(dev.vendorId, dev.productId),
-            )
-            for (i in 0 until dev.interfaceCount) {
-                val intf = dev.getInterface(i)
-                appendLine("   if$i class=%02X sub=%02X proto=%02X endpoints=${intf.endpointCount}".format(intf.interfaceClass, intf.interfaceSubclass, intf.interfaceProtocol))
-            }
-        }
+        append(usbDevices(context))
         appendLine()
 
         val c = BridgeState.counters.value
@@ -189,6 +179,22 @@ object Diagnostics {
         appendLine()
         appendLine("--- Log ---")
         BridgeState.log.value.takeLast(120).forEach(::appendLine)
+    }
+
+    /** Every USB device with its interfaces: what a gamepad speaks is decided by them. */
+    internal fun usbDevices(context: Context): String = buildString {
+        val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
+        for (dev in usb.deviceList.values) {
+            val speaks = UsbGamepadManager.protocol(dev)?.label ?: "nothing NeuroPad knows"
+            appendLine(
+                "${UsbGamepadManager.displayName(dev)}  %04X:%04X  interfaces=${dev.interfaceCount}  compatible=${UsbGamepadManager.isCompatible(dev)}  speaks=$speaks"
+                    .format(dev.vendorId, dev.productId),
+            )
+            for (i in 0 until dev.interfaceCount) {
+                val intf = dev.getInterface(i)
+                appendLine("   if$i class=%02X sub=%02X proto=%02X endpoints=${intf.endpointCount}".format(intf.interfaceClass, intf.interfaceSubclass, intf.interfaceProtocol))
+            }
+        }
     }
 
     /** Writes the report where a file manager and the share sheet can reach it. */

@@ -19,9 +19,9 @@ interface ShellProcess : Closeable {
 
 /**
  * Runs commands as the shell user (through the loopback ADB connection) or as root.
- * This is the only place that knows which of the two is in use.
+ * This is the only place that knows which of the two is in use. Open for tests only.
  */
-class Shell(private val context: Context, val root: Boolean) {
+open class Shell(private val context: Context, val root: Boolean) {
 
     /**
      * Starts a long-running command.
@@ -30,11 +30,11 @@ class Shell(private val context: Context, val root: Boolean) {
      * no echo, no CR/LF rewriting). `false` uses `shell:`, the PTY-backed transport that
      * NeuroPad 1.0 used, kept as a fallback for unusual `adbd` builds.
      */
-    fun spawn(command: String, raw: Boolean = true): ShellProcess =
+    open fun spawn(command: String, raw: Boolean = true): ShellProcess =
         if (root) spawnRoot(command) else spawnAdb(if (raw) "exec:$command" else "shell:exec $command")
 
     /** Runs a short command and returns everything it printed (stdout, plus stderr over ADB). */
-    fun run(command: String, timeoutMs: Long = 6000): String {
+    open fun run(command: String, timeoutMs: Long = 6000): String {
         if (root) {
             val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
             val out = ByteArrayOutputStream()
@@ -68,6 +68,9 @@ class Shell(private val context: Context, val root: Boolean) {
         reader.join(500)
         return synchronized(out) { out.toString("UTF-8") }.replace("\r", "").trim()
     }
+
+    /** Asks for root if needed, see [hasRoot]. */
+    open fun isRootGranted(): Boolean = hasRoot()
 
     private fun spawnRoot(command: String): ShellProcess {
         val process = ProcessBuilder("su").start()

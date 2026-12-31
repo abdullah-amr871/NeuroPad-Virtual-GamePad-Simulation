@@ -31,7 +31,7 @@ object XInputParser {
     const val MIN_PACKET_LENGTH = 14
 
     /** Analog trigger travel above which the digital LT/RT buttons count as pressed. */
-    private const val TRIGGER_DIGITAL_THRESHOLD = 200
+    internal const val TRIGGER_DIGITAL_THRESHOLD = 200
 
     fun parse(packet: ByteArray, length: Int = packet.size): PadState? {
         if (length < MIN_PACKET_LENGTH || packet.size < length) return null
@@ -39,22 +39,6 @@ object XInputParser {
         val b3 = packet[3].toInt() and 0xFF
         val lt = packet[4].toInt() and 0xFF
         val rt = packet[5].toInt() and 0xFF
-
-        val up = b2 and 0x01 != 0
-        val down = b2 and 0x02 != 0
-        val left = b2 and 0x04 != 0
-        val right = b2 and 0x08 != 0
-        val hat = when {
-            up && right -> 1
-            down && right -> 3
-            down && left -> 5
-            up && left -> 7
-            up -> 0
-            right -> 2
-            down -> 4
-            left -> 6
-            else -> PadState.HAT_CENTERED
-        }
 
         var buttons = 0
         fun set(index: Int, pressed: Boolean) {
@@ -99,12 +83,31 @@ object XInputParser {
             ry = scaleStick(-readShortLe(packet, 12)),
             lt = lt,
             rt = rt,
-            hat = hat,
+            hat = hat(b2),
             buttons = buttons,
         )
     }
 
-    private fun readShortLe(data: ByteArray, offset: Int): Int =
+    /** D-pad bits (1 up, 2 down, 4 left, 8 right) to a direction. */
+    internal fun hat(bits: Int): Int {
+        val up = bits and 0x01 != 0
+        val down = bits and 0x02 != 0
+        val left = bits and 0x04 != 0
+        val right = bits and 0x08 != 0
+        return when {
+            up && right -> 1
+            down && right -> 3
+            down && left -> 5
+            up && left -> 7
+            up -> 0
+            right -> 2
+            down -> 4
+            left -> 6
+            else -> PadState.HAT_CENTERED
+        }
+    }
+
+    internal fun readShortLe(data: ByteArray, offset: Int): Int =
         ((data[offset].toInt() and 0xFF) or (data[offset + 1].toInt() shl 8)).toShort().toInt()
 
     /** Signed 16-bit stick value (Y already flipped by the caller) to 0..255. */

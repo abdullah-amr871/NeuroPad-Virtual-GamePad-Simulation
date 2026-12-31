@@ -15,6 +15,9 @@ import android.hardware.usb.UsbRequest
 import android.os.Build
 import android.os.Process
 import androidx.core.content.ContextCompat
+import io.github.abdullahamr871.neuropad.core.GipProtocol
+import io.github.abdullahamr871.neuropad.core.PadState
+import io.github.abdullahamr871.neuropad.core.UsbProtocol
 import io.github.abdullahamr871.neuropad.core.XInputParser
 import java.nio.ByteBuffer
 import java.util.Locale
@@ -23,7 +26,7 @@ import kotlin.concurrent.thread
 /**
  * Talks to the physical gamepad through the Android USB host API.
  *
- * The XInput interface is claimed with `force = true`, which detaches the kernel's own
+ * The gamepad's interface is claimed with `force = true`, which detaches the kernel's own
  * `xpad` driver. That is what stops games from seeing the controller twice, and Android
  * re-attaches the driver by itself when the interface is released.
  *
@@ -36,8 +39,10 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
     interface Listener {
         fun onConnected(device: UsbDevice, name: String)
         fun onDisconnected()
-        /** Called on the polling thread for every packet received from the pad. */
-        fun onPacket(data: ByteArray, length: Int)
+        /** The gamepad is there but cannot be used over USB. [denied]: the user did not allow it. */
+        fun onUnavailable(reason: String, denied: Boolean)
+        /** Called on the polling thread for every report of the pad; [state] is null when it made no sense. */
+        fun onPacket(state: PadState?, data: ByteArray, length: Int)
         fun onMessage(message: String)
     }
 
@@ -50,6 +55,8 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
     private var usbInterface: UsbInterface? = null
     private var endpointIn: UsbEndpoint? = null
     private var endpointOut: UsbEndpoint? = null
+    /** Set while the connected pad speaks the Xbox One / Series protocol. */
+    @Volatile private var gip: GipProtocol? = null
     private var pollThread: Thread? = null
     @Volatile private var polling = false
     private var registered = false
@@ -59,6 +66,8 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
     @Volatile private var useRequest = false
     @Volatile private var writeFailures = 0
     @Volatile private var reportedNoEndpoint = false
+    /** Kinds of messages already logged; only used by the polling thread. */
+    private val seenMessages = HashSet<Byte>()
 
     val isConnected: Boolean get() = synchronized(lock) { connection != null }
 
@@ -80,7 +89,7 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
                     if (granted) {
                         if (dev != null) connect(dev) else scanAndConnect()
                     } else {
-                        listener.onMessage("USB permission denied")
+                        unavailable("USB permission denied", denied = true)
                     }
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED ->
@@ -144,42 +153,61 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
         usbManager.requestPermission(dev, PendingIntent.getBroadcast(appContext, 0, intent, flags))
     }
 
+    private fun unavailable(reason: String, denied: Boolean = false) {
+        listener.onMessage(reason)
+        listener.onUnavailable(reason, denied)
+    }
+
     private fun connect(dev: UsbDevice) {
-        synchronized(lock) {
+        val problem = synchronized(lock) {
             if (connection != null) return
             val conn = try {
                 usbManager.openDevice(dev)
             } catch (e: Exception) {
                 null
             }
-            if (conn == null) {
-                listener.onMessage("Could not open the USB device")
-                return
-            }
             val picked = pickInterface(dev)
-            if (picked == null) {
-                conn.close()
-                listener.onMessage("The device has no usable input endpoint")
-                return
+            when {
+                conn == null -> "Could not open the USB device"
+                picked == null -> {
+                    conn.close()
+                    "The device has no usable input endpoint"
+                }
+                !conn.claimInterface(picked.first, true) -> {
+                    conn.close()
+                    "Could not claim the gamepad's USB interface"
+                }
+                else -> {
+                    device = dev
+                    connection = conn
+                    usbInterface = picked.first
+                    endpointIn = picked.second
+                    endpointOut = picked.third
+                    gip = if (protocol(dev) == UsbProtocol.GIP) GipProtocol(dev.vendorId, dev.productId) else null
+                    null
+                }
             }
-            if (!conn.claimInterface(picked.first, true)) {
-                conn.close()
-                listener.onMessage("Could not claim the gamepad's USB interface")
-                return
-            }
-            device = dev
-            connection = conn
-            usbInterface = picked.first
-            endpointIn = picked.second
-            endpointOut = picked.third
+        }
+        if (problem != null) {
+            unavailable(problem)
+            return
         }
         val name = displayName(dev)
         listener.onMessage("Connected to $name" + if (endpointOut == null) " (no rumble endpoint)" else "")
         useRequest = false
         writeFailures = 0
         reportedNoEndpoint = false
-        // Same start-up command as the kernel's xpad driver; harmless for pads that do not need it.
-        if (endpointOut != null) {
+        val xboxOne = gip
+        if (xboxOne != null) {
+            // Without these it would never report a button, so it goes back to Android if it refuses them.
+            if (!xboxOne.startPackets().all { packet -> (1..START_ATTEMPTS).any { writeOut(packet) } }) {
+                close()
+                unavailable("The gamepad did not accept the start-up commands")
+                return
+            }
+            listener.onMessage("Gamepad initialised")
+        } else if (endpointOut != null) {
+            // Same start-up command as the kernel's xpad driver; harmless for pads that do not need it.
             listener.onMessage(if (writeOut(XInputParser.ledPacket())) "Gamepad initialised" else "Gamepad did not accept the start-up command")
         }
         listener.onConnected(dev, name)
@@ -187,11 +215,13 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
     }
 
     /**
-     * Prefers the XInput control interface (vendor class 0xFF, subclass 0x5D, protocol 1).
-     * Otherwise falls back to the first interface that has an IN endpoint; 1.0 took the
-     * *last* interface with any endpoint, which on composite devices is rarely the gamepad.
+     * Prefers the XInput control interface (vendor class 0xFF, subclass 0x5D, protocol 1), then
+     * the data interface of an Xbox One / Series pad. Otherwise falls back to the first interface
+     * that has an IN endpoint; 1.0 took the *last* interface with any endpoint, which on composite
+     * devices is rarely the gamepad.
      */
     private fun pickInterface(dev: UsbDevice): Triple<UsbInterface, UsbEndpoint, UsbEndpoint?>? {
+        if (protocol(dev) == UsbProtocol.GIP) return gipInterface(dev)
         var fallback: Triple<UsbInterface, UsbEndpoint, UsbEndpoint?>? = null
         for (i in 0 until dev.interfaceCount) {
             val intf = dev.getInterface(i)
@@ -231,7 +261,7 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
                     -1
                 }
                 if (n > 0) {
-                    listener.onPacket(buffer, n)
+                    onReceived(buffer, n)
                 } else if (n < 0 && polling) {
                     // Timeout (the pad only reports changes) or error; either way do not spin.
                     try {
@@ -241,6 +271,22 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
                     }
                 }
             }
+        }
+    }
+
+    private fun onReceived(buffer: ByteArray, length: Int) {
+        val xboxOne = gip
+        if (xboxOne == null) {
+            listener.onPacket(XInputParser.parse(buffer, length), buffer, length)
+            return
+        }
+        val state = xboxOne.receive(buffer, length) { writeOut(it) }
+        if (state != null) {
+            listener.onPacket(state, buffer, length)
+        } else if (seenMessages.add(buffer[0])) {
+            // Not input, but the only sign of life of a pad that does not start: once per kind, for the
+            // report. Without the contents, which can include the id of this very gamepad.
+            listener.onMessage("Gamepad sent message type 0x%02X (%d bytes)".format(buffer[0], length))
         }
     }
 
@@ -254,7 +300,7 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
             }
             return false
         }
-        return writeOut(XInputParser.rumblePacket(left, right))
+        return writeOut(gip?.rumblePacket(left, right) ?: XInputParser.rumblePacket(left, right))
     }
 
     /** Sends one packet to the pad's OUT endpoint; tries both transfer methods before giving up. */
@@ -315,6 +361,11 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
     }
 
     fun disconnect() {
+        if (close()) listener.onDisconnected()
+    }
+
+    /** @return true when a pad was connected. */
+    private fun close(): Boolean {
         val wasConnected: Boolean
         polling = false
         val t = pollThread
@@ -340,14 +391,16 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
             endpointIn = null
             endpointOut = null
             device = null
+            gip = null
         }
-        if (wasConnected) listener.onDisconnected()
+        return wasConnected
     }
 
     companion object {
         const val ACTION_USB_PERMISSION = "io.github.abdullahamr871.neuropad.USB_PERMISSION"
         private const val XINPUT_SUBCLASS = 0x5D
         private const val WRITE_TIMEOUT_MS = 100
+        private const val START_ATTEMPTS = 3
 
         /** Vendors whose pads are known to speak XInput (Microsoft, GameSir, Logitech, ...). */
         private val KNOWN_VENDORS = setOf(
@@ -374,8 +427,8 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
         }
 
         /**
-         * Acceptance rules, in order: an XInput interface, a GameSir device, a known gamepad
-         * vendor, or a telling product name.
+         * Acceptance rules, in order: an interface NeuroPad has a protocol for, a GameSir device,
+         * a known gamepad vendor, or a telling product name.
          *
          * 1.0 accepted *any* device from the vendor list, so a Logitech or Razer mouse was
          * treated as a gamepad and had its interface claimed. Vendors that also make other
@@ -383,16 +436,8 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
          */
         fun isCompatible(dev: UsbDevice): Boolean {
             if (dev.deviceClass == UsbConstants.USB_CLASS_HUB) return false
-            var hasVendorInterface = false
-            for (i in 0 until dev.interfaceCount) {
-                val intf = dev.getInterface(i)
-                if (intf.interfaceClass == 0xFF) {
-                    hasVendorInterface = true
-                    if (intf.interfaceSubclass == XINPUT_SUBCLASS &&
-                        (intf.interfaceProtocol == 1 || intf.interfaceProtocol == 129)
-                    ) return true
-                }
-            }
+            if (protocol(dev) != null) return true
+            val hasVendorInterface = (0 until dev.interfaceCount).any { dev.getInterface(it).interfaceClass == 0xFF }
             val product = (dev.productNameOrNull() ?: "").lowercase(Locale.ROOT)
             val maker = try {
                 (dev.manufacturerName ?: "").lowercase(Locale.ROOT)
@@ -412,12 +457,40 @@ class UsbGamepadManager(context: Context, private val listener: Listener) {
         const val VENDOR_NINTENDO = 0x057E
         const val PID_SWITCH_PRO = 0x2009
 
-        /** True when the device has the XInput interface that [XInputParser] understands. */
-        fun hasXInputInterface(dev: UsbDevice): Boolean = (0 until dev.interfaceCount).any { i ->
-            val intf = dev.getInterface(i)
-            intf.interfaceClass == 0xFF && intf.interfaceSubclass == XINPUT_SUBCLASS &&
-                (intf.interfaceProtocol == 1 || intf.interfaceProtocol == 129)
+        /** How NeuroPad can talk to the device over USB, or null when it cannot. XInput comes first. */
+        fun protocol(dev: UsbDevice): UsbProtocol? = when {
+            (0 until dev.interfaceCount).any { protocolOf(dev.getInterface(it)) == UsbProtocol.XINPUT } -> UsbProtocol.XINPUT
+            gipInterface(dev) != null -> UsbProtocol.GIP
+            else -> null
         }
+
+        private fun protocolOf(intf: UsbInterface) =
+            UsbProtocol.of(intf.interfaceClass, intf.interfaceSubclass, intf.interfaceProtocol)
+
+        /**
+         * An Xbox One / Series pad has up to three interfaces of the same kind: the pad itself, its
+         * headset socket and one for updates. Only the first has an interrupt endpoint each way.
+         */
+        private fun gipInterface(dev: UsbDevice): Triple<UsbInterface, UsbEndpoint, UsbEndpoint?>? {
+            for (i in 0 until dev.interfaceCount) {
+                val intf = dev.getInterface(i)
+                if (protocolOf(intf) != UsbProtocol.GIP) continue
+                val endpoints = (0 until intf.endpointCount).map(intf::getEndpoint)
+                    .filter { it.type == UsbConstants.USB_ENDPOINT_XFER_INT }
+                val epIn = endpoints.firstOrNull { it.direction == UsbConstants.USB_DIR_IN } ?: continue
+                val epOut = endpoints.firstOrNull { it.direction == UsbConstants.USB_DIR_OUT } ?: continue
+                return Triple(intf, epIn, epOut)
+            }
+            return null
+        }
+
+        /**
+         * The name to show for a pad that Android drives: the one on its USB plug if it is on a cable.
+         * Android's driver calls every pad it has no entry for "Generic X-Box pad".
+         */
+        fun nameFor(usbPad: UsbDevice?, androidName: String, vendorId: Int, productId: Int): String =
+            if (usbPad != null && usbPad.vendorId == vendorId && usbPad.productId == productId) displayName(usbPad)
+            else androidName
 
         fun findCompatible(context: Context): UsbDevice? {
             val manager = context.getSystemService(Context.USB_SERVICE) as UsbManager
