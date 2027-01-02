@@ -1,16 +1,16 @@
 # NeuroPad downloads
 
-**860** downloads until 2027-01-01.
+**882** downloads until 2027-01-02.
 
 | Last day | Last 7 days | Last 30 days |
 | --- | --- | --- |
-| 28 | not known yet | not known yet |
+| 22 | not known yet | not known yet |
 
 ## By version
 
 | Version | App (APK) | One-click installer |
 | --- | ---: | ---: |
-| v3.0.2 | 30 | 4 |
+| v3.0.2 | 52 | 4 |
 | v3.0.1 | 29 | 4 |
 | v3.0.0 | 16 | 2 |
 | v2.1.4-beta.1 | 35 | 3 |
@@ -30,6 +30,7 @@
 
 | Day | New | Total |
 | --- | ---: | ---: |
+| 2027-01-02 | 22 | 882 |
 | 2027-01-01 | 28 | 860 |
 | 2026-12-31 | 68 | 832 |
 | 2026-12-30 | 0 | 764 |
